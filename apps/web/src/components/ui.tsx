@@ -66,7 +66,7 @@ export function Card({
   return (
     <section
       className={cx(
-        'rounded-2xl border border-line bg-surface/80 p-5 backdrop-blur',
+        'rounded-2xl border border-line bg-surface/90 p-5 transition-colors duration-300 hover:border-white/15',
         className,
       )}
     >
