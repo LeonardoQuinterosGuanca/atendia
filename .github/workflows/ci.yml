@@ -93,6 +93,8 @@ jobs:
           # El panel viene en la misma imagen, en /panel.
           curl --fail --silent $api/panel/ | grep -q 'Atendía'
           curl --fail --silent $api/panel/estadisticas/ > /dev/null
+          # Los datos que Next precarga al navegar (el grupo (panel) va en base64).
+          curl --fail --silent 'http://localhost:3000/panel/estadisticas/__next.!KHBhbmVsKQ.estadisticas.__PAGE__.txt' > /dev/null
           token=$(curl --fail --silent -X POST $api/auth/sign-up -H "Content-Type: application/json" \
             -d '{"businessName":"CI","name":"Robot","email":"ci@ejemplo.com","password":"clave-de-ci-1234"}' | jq -r .accessToken)
           printf 'Corte con lavado: $12.000.\nPeinado: $3.500.\n' > precios.txt

@@ -2,6 +2,8 @@
 
 Asistente con IA para negocios: cada negocio sube su información (precios, horarios, preguntas frecuentes) y pega un widget de chat en su web. El asistente responde a sus clientes **solo con esa información** y dice de dónde la sacó.
 
+**En vivo:** https://atendia-domj.onrender.com · [panel](https://atendia-domj.onrender.com/panel/registro/) · [API](https://atendia-domj.onrender.com/docs) (plan gratis: si estuvo un rato sin visitas, la primera carga tarda unos segundos).
+
 Hecho en cuatro etapas: API con autenticación y multi-tenant; documentos y RAG; widget embebible y panel en Next.js; deploy y estadísticas.
 
 ## Qué muestra este proyecto

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -59,19 +60,25 @@ export function setupApp(app: NestExpressApplication) {
       transform: true,
     }),
   );
-  // Next exporta los datos que precarga en carpetas
-  // (__next.!KHBhbmVsKQ/documentos/__PAGE__.txt) pero los pide con puntos
-  // (__next.!KHBhbmVsKQ.documentos.__PAGE__.txt): acá se traduce uno al otro.
+  const publicDir = join(process.cwd(), 'public');
+  // Next pide los datos que precarga con un nombre plano
+  // (__next.!KHBhbmVsKQ.documentos.__PAGE__.txt). En Linux los exporta así,
+  // pero en Windows quedan en carpetas (__next.!KHBhbmVsKQ/documentos/...):
+  // solo si el archivo plano no existe, se busca la versión en carpetas.
   app.use((req: Request, _res: Response, next: NextFunction) => {
     const [path, query] = req.url.split('?');
     const match = /^(\/panel\/(?:.*\/)?__next\.)([^/]+)\.txt$/.exec(path);
-    if (match && match[2] !== '_tree') {
+    if (
+      match &&
+      match[2] !== '_tree' &&
+      !existsSync(join(publicDir, decodeURIComponent(path)))
+    ) {
       req.url = `${match[1]}${match[2].replaceAll('.', '/')}.txt${query ? `?${query}` : ''}`;
     }
     next();
   });
   // La landing (public/index.html) en /, y el panel exportado en /panel
   // (/panel/documentos sirve panel/documentos.html).
-  app.useStaticAssets(join(process.cwd(), 'public'), { extensions: ['html'] });
+  app.useStaticAssets(publicDir, { extensions: ['html'] });
   app.enableShutdownHooks();
 }
