@@ -6,3 +6,6 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# El panel exportado (apps/web) que sirve la API: se genera, no se versiona.
+apps/api/public/panel/

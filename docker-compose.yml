@@ -1,5 +1,5 @@
 # Levanta todo con un comando:  docker compose up --build
-# API en http://localhost:3000 (documentación en /docs).
+# API en http://localhost:3000, panel en /panel y documentación en /docs.
 services:
   db:
     # PostgreSQL con pgvector: guarda los embeddings y busca por similitud.
@@ -28,7 +28,8 @@ services:
       retries: 10
 
   api:
-    build: ./apps/api
+    # La imagen lleva la API y el panel (ver Dockerfile).
+    build: .
     environment:
       DATABASE_URL: postgres://atendia:atendia@db:5432/atendia
       REDIS_URL: redis://redis:6379
@@ -36,7 +37,6 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       # Solo para probar en tu máquina: en producción va un secreto propio.
       JWT_SECRET: ${JWT_SECRET:-solo-para-desarrollo-local-cambiame-0123456789}
-      CORS_ORIGINS: http://localhost:3001
     ports:
       - '3000:3000'
     depends_on:

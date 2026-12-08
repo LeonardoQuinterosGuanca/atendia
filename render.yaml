@@ -1,0 +1,26 @@
+# Blueprint de Render: en el panel, New → Blueprint → este repo.
+# Un solo servicio: la imagen del Dockerfile trae la API, la landing y el
+# panel (/panel). La base es PostgreSQL de Neon, con pgvector.
+services:
+  - type: web
+    name: atendia
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    # Solo se vuelve a publicar si cambió algo que va en la imagen.
+    buildFilter:
+      paths:
+        - apps/**
+        - Dockerfile
+    envVars:
+      - key: DATABASE_URL # se pega a mano: la cadena de conexión de Neon
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY # se pega a mano; sin ella usa el modelo local de prueba
+        sync: false
+      - key: TRUST_PROXY # Render pone un proxy delante: la IP real viene en X-Forwarded-For
+        value: "1"

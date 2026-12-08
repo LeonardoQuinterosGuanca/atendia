@@ -2,7 +2,7 @@
 
 Asistente con IA para negocios: cada negocio sube su información (precios, horarios, preguntas frecuentes) y pega un widget de chat en su web. El asistente responde a sus clientes **solo con esa información** y dice de dónde la sacó.
 
-> 🚧 En construcción, por etapas. Ya están la **etapa 1** (API, autenticación, multi-tenant, tests, Docker y CI), la **etapa 2** (documentos y RAG) y la **etapa 3** (widget embebible y panel en Next.js). Falta el deploy.
+Hecho en cuatro etapas: API con autenticación y multi-tenant; documentos y RAG; widget embebible y panel en Next.js; deploy y estadísticas.
 
 ## Qué muestra este proyecto
 
@@ -21,7 +21,9 @@ Asistente con IA para negocios: cada negocio sube su información (precios, hora
 | **PostgreSQL + Drizzle ORM** | Esquema en TypeScript, migraciones versionadas, transacciones. En desarrollo y tests usa **PGlite** (PostgreSQL dentro de Node), sin instalar nada. |
 | **Seguridad (OWASP)** | Validación estricta de entrada (rechaza campos de más), Helmet, CORS, protección CSRF, límite de intentos de login, mensajes de error que no revelan qué emails existen. |
 | **Tests** | Unitarios + e2e con Vitest y Supertest sobre la app completa. Incluye la suite oficial que verifica el store de tokens, con las carreras de concurrencia. |
-| **Docker** | Imagen multi-etapa que corre sin privilegios, con healthcheck. `docker compose up` levanta API + PostgreSQL (pgvector) + Redis. |
+| **Estadísticas por negocio** | Preguntas por día (en la zona horaria del negocio), por canal (widget, panel, API), porcentaje respondido y las preguntas sin respuesta que más se repiten, agrupadas aunque estén escritas distinto. Gráfico propio con tooltip, vista de tabla y colores validados para daltonismo. |
+| **Docker** | Imagen multi-etapa que corre sin privilegios, con healthcheck: compila el panel y la API y deja solo lo necesario. `docker compose up` levanta todo + PostgreSQL (pgvector) + Redis. |
+| **Deploy** | Un solo servicio en Render (plan gratis) desde `render.yaml`, con PostgreSQL + pgvector en Neon. El panel se exporta como archivos estáticos y lo sirve la misma API en `/panel`: un dominio, sin CORS. Migraciones automáticas al arrancar. |
 | **CI/CD** | GitHub Actions: lint, formato, tipos, tests (contra PGlite **y** contra PostgreSQL + Redis reales, pasando por BullMQ), build y una prueba de punta a punta con Docker Compose: registro, subir un documento, esperar que se procese y preguntar. |
 | **Documentación de la API** | Swagger/OpenAPI generado del código, en `/docs`, con tema propio. |
 | **Sesión del panel** | Access token solo en memoria; refresh token rotativo en `localStorage`, renovado automáticamente ante un 401 (con un solo refresh a la vez aunque fallen varios pedidos juntos). |
@@ -71,7 +73,7 @@ Para el panel, en otra terminal:
 ```bash
 cd apps/web
 npm install
-npm run dev              # http://localhost:3001
+npm run dev              # http://localhost:3001/panel
 ```
 
 Creá una cuenta, subí un documento, probalo en "Probar asistente" y en "Widget" abrí la web de ejemplo para ver el chat embebido.
@@ -82,7 +84,7 @@ Creá una cuenta, subí un documento, probalo en "Probar asistente" y en "Widget
 docker compose up --build
 ```
 
-Levanta PostgreSQL, Redis y la API ya compilada, en el mismo puerto. Para usar Gemini: `GEMINI_API_KEY=tu-clave docker compose up --build`.
+Levanta PostgreSQL, Redis y la imagen de producción: landing en http://localhost:3000, panel en http://localhost:3000/panel y documentación en /docs. Para usar Gemini: `GEMINI_API_KEY=tu-clave docker compose up --build`.
 
 ### Tests
 
@@ -113,6 +115,7 @@ npm run lint
 | `POST` | `/ask/stream` | con sesión | Igual que `/ask`, en streaming (Server-Sent Events: `delta` y al final `done` con las fuentes). |
 | `GET` | `/questions` | con sesión | Preguntas recibidas; `?found=false` para las que quedaron sin respuesta. |
 | `GET` | `/questions/stats` | con sesión | Total, respondidas y sin respuesta. |
+| `GET` | `/stats` | con sesión | Reporte de 7, 30 o 90 días: por día, por canal y las preguntas sin respuesta que más se repiten. `?days=30&tzOffset=-180`. |
 | `GET` | `/widget/settings` | con sesión | Clave, saludo y color del widget. |
 | `PATCH` | `/widget/settings` | dueño | Cambia saludo y color. |
 | `POST` | `/widget/settings/rotate-key` | dueño | Clave nueva; la anterior deja de funcionar. |
@@ -120,9 +123,15 @@ npm run lint
 | `POST` | `/public/widget/:key/ask` | público (CORS abierto) | Pregunta de un visitante, en streaming. Límite propio por IP. |
 | `GET` | `/health` | público | Estado de la API y de la base. |
 
-## Próximas etapas
+## Deploy
 
-4. **Deploy** y estadísticas.
+Todo corre en un solo servicio: la imagen del `Dockerfile` (desde la raíz) trae la API, la landing y el panel.
+
+1. En [Neon](https://neon.tech) creá una base (PostgreSQL con pgvector, gratis) y copiá la cadena de conexión.
+2. En [Render](https://render.com): **New → Blueprint** y elegí este repo. Lee `render.yaml`, genera `JWT_SECRET` y te pide `DATABASE_URL` (la de Neon) y `GEMINI_API_KEY` (opcional).
+3. Al arrancar, la API aplica las migraciones sola. `/health` dice si la base responde.
+
+El plan gratis de Render se duerme tras 15 minutos sin visitas: el primer pedido después tarda unos segundos.
 
 ## Autor
 

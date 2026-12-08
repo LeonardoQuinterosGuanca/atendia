@@ -21,7 +21,7 @@ import type { Request, Response } from 'express';
 import type { User } from '../users/user.js';
 import { AnswerService } from './answer.service.js';
 import { DocumentPolicy } from './document.policy.js';
-import { AskDto, ListQuestionsDto } from './documents.dto.js';
+import { AskDto, ListQuestionsDto, StatsQueryDto } from './documents.dto.js';
 import { QuestionsRepository } from './questions.repository.js';
 import { sendEvents } from './sse.js';
 import { DocumentsService } from './documents.service.js';
@@ -131,5 +131,19 @@ export class DocumentsController {
   @Can.Anyone()
   questionStats(@CurrentUser() user: User) {
     return this.questions.stats(user.businessId);
+  }
+
+  /**
+   * Estadísticas de los últimos días: por día, por canal (widget, panel, API)
+   * y las preguntas sin respuesta que más se repiten.
+   */
+  @Get('stats')
+  @Can.Anyone()
+  stats(@CurrentUser() user: User, @Query() query: StatsQueryDto) {
+    return this.questions.report(
+      user.businessId,
+      query.days ?? 30,
+      query.tzOffset ?? 0,
+    );
   }
 }

@@ -80,7 +80,7 @@ jobs:
   docker:
     name: Docker Compose (imagen + PostgreSQL + Redis)
     runs-on: ubuntu-latest
-    needs: api
+    needs: [api, web]
     steps:
       - uses: actions/checkout@v6
       - name: Levantar la API y la base
@@ -90,6 +90,9 @@ jobs:
           set -euo pipefail
           api=http://localhost:3000
           curl --fail --silent $api/health
+          # El panel viene en la misma imagen, en /panel.
+          curl --fail --silent $api/panel/ | grep -q 'Atendía'
+          curl --fail --silent $api/panel/estadisticas/ > /dev/null
           token=$(curl --fail --silent -X POST $api/auth/sign-up -H "Content-Type: application/json" \
             -d '{"businessName":"CI","name":"Robot","email":"ci@ejemplo.com","password":"clave-de-ci-1234"}' | jq -r .accessToken)
           printf 'Corte con lavado: $12.000.\nPeinado: $3.500.\n' > precios.txt

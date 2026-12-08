@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import useSWR from 'swr';
 import { Button, Card, ErrorText, Field, Input, PageHeader, Skeleton } from '@/components/ui';
-import { api, API_URL } from '@/lib/api';
+import { api, publicApiUrl } from '@/lib/api';
 import { useSession } from '@/lib/session-context';
 import type { WidgetSettings } from '@/lib/types';
 
@@ -19,7 +19,7 @@ export default function WidgetPage() {
 
   const greeting = draft.greeting ?? settings.greeting;
   const color = draft.color ?? settings.color;
-  const snippet = `<script src="${API_URL}/widget.js" data-key="${settings.key}" defer></script>`;
+  const snippet = `<script src="${publicApiUrl()}/widget.js" data-key="${settings.key}" defer></script>`;
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -54,7 +54,7 @@ export default function WidgetPage() {
         title="Widget"
         description="El chat que aparece en tu web. Pegá esta línea antes de </body> y listo."
         action={
-          <a href={`${API_URL}/demo.html?key=${settings.key}`} target="_blank" rel="noopener" className="text-sm font-medium text-cyan hover:underline">
+          <a href={`${publicApiUrl()}/demo.html?key=${settings.key}`} target="_blank" rel="noopener" className="text-sm font-medium text-cyan hover:underline">
             Verlo en una web de ejemplo ↗
           </a>
         }

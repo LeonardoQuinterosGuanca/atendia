@@ -53,7 +53,7 @@ export interface Question {
   question: string;
   answer: string;
   found: boolean;
-  source: 'widget' | 'panel' | 'api';
+  source: QuestionSource;
   createdAt: string;
 }
 
@@ -69,4 +69,16 @@ export interface WidgetSettings {
   key: string;
   greeting: string;
   color: string;
+}
+
+export type QuestionSource = 'widget' | 'panel' | 'api';
+
+export interface StatsReport {
+  days: number;
+  total: number;
+  answered: number;
+  unanswered: number;
+  bySource: Record<QuestionSource, number>;
+  daily: { date: string; total: number; answered: number }[];
+  topUnanswered: { question: string; count: number; lastAskedAt: string }[];
 }

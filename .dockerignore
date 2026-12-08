@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/coverage
+**/.data
+**/.env
+**/.env.*
+**/*.tsbuildinfo
+apps/web/.next
+apps/web/out
+apps/api/public/panel
+.git
+.github

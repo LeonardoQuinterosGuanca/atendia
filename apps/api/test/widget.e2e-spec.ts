@@ -158,6 +158,48 @@ describe('Widget público y streaming (e2e)', () => {
     expect(stats.body).toEqual({ total: 2, answered: 1, unanswered: 1 });
   });
 
+  it('las estadísticas agrupan por día, por canal y las preguntas que se repiten', async () => {
+    const { owner, key } = await businessWithDocument('Barbería Sur');
+    await askWidget(key, '¿Cuánto sale el corte con lavado?').expect(200);
+    await askWidget(key, '¿Hacen envíos?').expect(200);
+    await askWidget(key, '  ¿hacen ENVÍOS?').expect(200);
+    await http()
+      .post('/ask')
+      .set(bearer(owner.accessToken))
+      .send({ question: '¿Tienen estacionamiento?' })
+      .expect(200);
+
+    const res = await http()
+      .get('/stats?days=7&tzOffset=-180')
+      .set(bearer(owner.accessToken))
+      .expect(200);
+    expect(res.body).toMatchObject({
+      days: 7,
+      total: 4,
+      answered: 1,
+      unanswered: 3,
+      bySource: { widget: 3, panel: 0, api: 1 },
+    });
+    expect(res.body.daily).toHaveLength(7);
+    expect(res.body.daily.at(-1)).toMatchObject({ total: 4, answered: 1 });
+    // Las dos formas de preguntar por envíos cuentan como una, y va primero.
+    expect(res.body.topUnanswered).toEqual([
+      expect.objectContaining({ count: 2 }),
+      expect.objectContaining({
+        question: '¿Tienen estacionamiento?',
+        count: 1,
+      }),
+    ]);
+    expect(res.body.topUnanswered[0].question.toLowerCase()).toContain(
+      'envíos',
+    );
+
+    await http()
+      .get('/stats?days=5')
+      .set(bearer(owner.accessToken))
+      .expect(400);
+  });
+
   it('el panel prueba el asistente con /ask/stream', async () => {
     const { owner } = await businessWithDocument('Óptica Clara');
     const res = await http()

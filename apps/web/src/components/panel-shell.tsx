@@ -17,6 +17,7 @@ import { Logo, Skeleton } from './ui';
 
 const NAV = [
   { href: '/', label: 'Inicio', icon: '◎' },
+  { href: '/estadisticas', label: 'Estadísticas', icon: '▥' },
   { href: '/documentos', label: 'Documentos', icon: '▤' },
   { href: '/probar', label: 'Probar asistente', icon: '✦' },
   { href: '/widget', label: 'Widget', icon: '◧' },

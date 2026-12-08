@@ -1,8 +1,15 @@
 import type { Answer, Tokens } from './types';
 
-/** Dónde corre la API. En desarrollo, la de apps/api en el puerto 3000. */
+/**
+ * Dónde corre la API. En producción el panel lo sirve la misma API, así que
+ * va vacío (mismo dominio); en desarrollo, la de apps/api en el puerto 3000.
+ */
 export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
+  process.env.NEXT_PUBLIC_API_URL ??
+  (process.env.NODE_ENV === 'development' ? 'http://localhost:3000' : '');
+
+/** La dirección completa de la API, para lo que se copia a otras webs. */
+export const publicApiUrl = () => API_URL || window.location.origin;
 
 const REFRESH_KEY = 'atendia.refreshToken';
 
@@ -16,7 +23,7 @@ let accessToken: string | null = null;
 export const session = {
   // En el servidor no hay localStorage: ahí nunca hay sesión.
   hasRefreshToken: () =>
-    typeof localStorage !== 'undefined' &&
+    typeof window !== 'undefined' &&
     localStorage.getItem(REFRESH_KEY) !== null,
   save(tokens: Tokens) {
     accessToken = tokens.accessToken;

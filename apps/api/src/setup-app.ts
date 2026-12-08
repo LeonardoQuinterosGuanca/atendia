@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
+import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import type { Env } from './config/env.js';
 
@@ -15,11 +16,26 @@ const isPublicWidget = (url = '') => url.startsWith('/public/widget/');
 export function setupApp(app: NestExpressApplication) {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
   const origins = config.get('CORS_ORIGINS', { infer: true });
+  // La IP real del visitante (para los límites por IP) viene en
+  // X-Forwarded-For, pero solo se le cree a los proxies que configuramos.
+  app.set('trust proxy', config.get('TRUST_PROXY', { infer: true }));
 
   // Headers de seguridad (CSP, sin sniffing de tipos, etc.). widget.js se
   // carga desde las webs de los negocios: por eso los recursos se pueden
   // usar desde otros orígenes (Cross-Origin-Resource-Policy).
-  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  const security = helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  });
+  // El panel (Next.js exportado) arranca con scripts inline que no se pueden
+  // firmar con nonce en archivos estáticos: solo ahí se permiten.
+  const panelSecurity = helmet({
+    contentSecurityPolicy: {
+      directives: { scriptSrc: ["'self'", "'unsafe-inline'"] },
+    },
+  });
+  app.use((req: Request, res: Response, next: NextFunction) =>
+    (req.path.startsWith('/panel') ? panelSecurity : security)(req, res, next),
+  );
 
   // El panel solo desde sus orígenes; el widget público desde cualquier web.
   app.enableCors((req: { url?: string }, callback) => {
@@ -43,7 +59,19 @@ export function setupApp(app: NestExpressApplication) {
       transform: true,
     }),
   );
-  // La landing (public/index.html) en /, con sus estilos y su JS.
-  app.useStaticAssets(join(process.cwd(), 'public'));
+  // Next exporta los datos que precarga en carpetas
+  // (__next.!KHBhbmVsKQ/documentos/__PAGE__.txt) pero los pide con puntos
+  // (__next.!KHBhbmVsKQ.documentos.__PAGE__.txt): acá se traduce uno al otro.
+  app.use((req: Request, _res: Response, next: NextFunction) => {
+    const [path, query] = req.url.split('?');
+    const match = /^(\/panel\/(?:.*\/)?__next\.)([^/]+)\.txt$/.exec(path);
+    if (match && match[2] !== '_tree') {
+      req.url = `${match[1]}${match[2].replaceAll('.', '/')}.txt${query ? `?${query}` : ''}`;
+    }
+    next();
+  });
+  // La landing (public/index.html) en /, y el panel exportado en /panel
+  // (/panel/documentos sirve panel/documentos.html).
+  app.useStaticAssets(join(process.cwd(), 'public'), { extensions: ['html'] });
   app.enableShutdownHooks();
 }

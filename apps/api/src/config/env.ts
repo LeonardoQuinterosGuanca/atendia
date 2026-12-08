@@ -44,6 +44,10 @@ export const envSchema = z
     // reintentos y en segundo plano); sin ella, en el mismo proceso.
     REDIS_URL: z.url().optional(),
     MAX_UPLOAD_MB: z.coerce.number().positive().default(5),
+    // Cuántos proxies hay delante (Render, Railway, un nginx...). Sin esto,
+    // detrás de un proxy todas las visitas parecen venir de la misma IP y
+    // compartirían el límite de pedidos.
+    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.DATABASE_URL, {
     message: 'En producción DATABASE_URL es obligatoria',
