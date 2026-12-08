@@ -7,6 +7,9 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
+  Req,
+  Res,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -14,10 +17,13 @@ import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
 import type { User } from '../users/user.js';
 import { AnswerService } from './answer.service.js';
 import { DocumentPolicy } from './document.policy.js';
-import { AskDto } from './documents.dto.js';
+import { AskDto, ListQuestionsDto } from './documents.dto.js';
+import { QuestionsRepository } from './questions.repository.js';
+import { sendEvents } from './sse.js';
 import { DocumentsService } from './documents.service.js';
 
 @ApiTags('documents')
@@ -27,6 +33,7 @@ export class DocumentsController {
   constructor(
     private readonly documentsService: DocumentsService,
     private readonly answerService: AnswerService,
+    private readonly questions: QuestionsRepository,
   ) {}
 
   /**
@@ -86,6 +93,43 @@ export class DocumentsController {
   @HttpCode(200)
   @Can.Anyone()
   ask(@CurrentUser() user: User, @Body() body: AskDto) {
-    return this.answerService.ask(user.businessId, body.question);
+    return this.answerService.ask(user.businessId, body.question, 'api');
+  }
+
+  /**
+   * Lo mismo que /ask, pero la respuesta llega de a pedazos (Server-Sent
+   * Events: "delta" con texto y al final "done" con las fuentes). La usa el
+   * panel para probar el asistente.
+   */
+  @Post('ask/stream')
+  @Can.Anyone()
+  async askStream(
+    @CurrentUser() user: User,
+    @Body() body: AskDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    await sendEvents(
+      req,
+      res,
+      this.answerService.stream(user.businessId, body.question, 'panel'),
+    );
+  }
+
+  /** Lo que preguntaron los clientes. Con found=false, lo que quedó sin respuesta. */
+  @Get('questions')
+  @Can.Anyone()
+  listQuestions(@CurrentUser() user: User, @Query() query: ListQuestionsDto) {
+    return this.questions.list(user.businessId, {
+      found: query.found,
+      limit: query.limit ?? 50,
+    });
+  }
+
+  /** Cuántas preguntas se respondieron y cuántas no. */
+  @Get('questions/stats')
+  @Can.Anyone()
+  questionStats(@CurrentUser() user: User) {
+    return this.questions.stats(user.businessId);
   }
 }

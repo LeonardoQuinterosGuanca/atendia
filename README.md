@@ -2,7 +2,7 @@
 
 Asistente con IA para negocios: cada negocio sube su información (precios, horarios, preguntas frecuentes) y pega un widget de chat en su web. El asistente responde a sus clientes **solo con esa información** y dice de dónde la sacó.
 
-> 🚧 En construcción, por etapas. Ya están la **etapa 1** (API, autenticación, multi-tenant, tests, Docker y CI) y la **etapa 2** (documentos y RAG).
+> 🚧 En construcción, por etapas. Ya están la **etapa 1** (API, autenticación, multi-tenant, tests, Docker y CI), la **etapa 2** (documentos y RAG) y la **etapa 3** (widget embebible y panel en Next.js). Falta el deploy.
 
 ## Qué muestra este proyecto
 
@@ -11,6 +11,9 @@ Asistente con IA para negocios: cada negocio sube su información (precios, hora
 | **RAG (búsqueda semántica + IA)** | El negocio sube PDFs, .txt o .md. Se extrae el texto por página, se parte en fragmentos que se solapan y cada uno se guarda con su **embedding** (Gemini) en PostgreSQL con **pgvector** e índice HNSW. Una pregunta busca los fragmentos más cercanos **de ese negocio** y Gemini responde solo con ellos, citando documento y página. Si no está, dice que no sabe sin inventar (y sin gastar una llamada al modelo). |
 | **Cola de trabajos con Redis (BullMQ)** | Subir un documento responde 202 al instante; el procesamiento corre en segundo plano, con 3 reintentos y espera exponencial. Errores que no se arreglan reintentando (un PDF escaneado sin texto) se marcan como fallidos con el motivo. Sin Redis, la misma interfaz procesa en el mismo proceso. |
 | **IA intercambiable y testeable** | Los servicios dependen de una clase abstracta `AiProvider`. En producción es Gemini; en tests, un modelo local determinista: los tests no usan red ni cuestan plata. El prompt trata el texto de los documentos como datos, no como instrucciones (defensa contra *prompt injection*). |
+| **Widget embebible** | `<script src=".../widget.js" data-key="..." defer>` y aparece el chat en cualquier web. JavaScript sin dependencias, dentro de un **Shadow DOM** (los estilos de la web no lo rompen). La respuesta llega en **streaming** (Server-Sent Events) y muestra de qué documento salió. La clave es pública y solo sirve para preguntar; CORS y CSRF se abren **solo** para esas rutas, con su propio límite por IP. |
+| **Streaming con citas** | El modelo cita con `[1]`, `[2]` mientras escribe. Un parser incremental saca esas marcas del texto (aunque lleguen partidas entre dos pedazos) y las convierte en fuentes al final. |
+| **Panel en Next.js 16** | Login y registro, documentos con arrastrar y soltar y estado en vivo, chat de prueba en streaming, configuración del widget con vista previa, equipo, y las preguntas que quedaron **sin respuesta** (lo que le falta cargar al negocio). React 19, Tailwind 4, SWR. |
 | **Backend con NestJS 12** | Módulos, inyección de dependencias, guards globales, pipes de validación, ESM. |
 | **Autenticación con JWT** | Access token de 15 min + refresh token que **rota** en cada uso. Si reaparece uno ya usado (señal de robo), se revoca la sesión entera. Contraseñas con scrypt (parámetros de OWASP). |
 | **Autorización por roles** | Políticas (`@nestjs/authorization`): dueño y empleado. Todo lo que no declara un permiso queda cerrado por defecto. |
@@ -21,6 +24,7 @@ Asistente con IA para negocios: cada negocio sube su información (precios, hora
 | **Docker** | Imagen multi-etapa que corre sin privilegios, con healthcheck. `docker compose up` levanta API + PostgreSQL (pgvector) + Redis. |
 | **CI/CD** | GitHub Actions: lint, formato, tipos, tests (contra PGlite **y** contra PostgreSQL + Redis reales, pasando por BullMQ), build y una prueba de punta a punta con Docker Compose: registro, subir un documento, esperar que se procese y preguntar. |
 | **Documentación de la API** | Swagger/OpenAPI generado del código, en `/docs`, con tema propio. |
+| **Sesión del panel** | Access token solo en memoria; refresh token rotativo en `localStorage`, renovado automáticamente ante un 401 (con un solo refresh a la vez aunque fallen varios pedidos juntos). |
 | **Landing animada** | En `/`: demo del asistente buscando en los documentos y respondiendo con fuente, flujo RAG animado en SVG, estado de la API en vivo. HTML, CSS y JS sin frameworks, con CSP estricta y respeto por `prefers-reduced-motion`. |
 
 ## Arquitectura
@@ -33,13 +37,18 @@ apps/
       members/          equipo del negocio, política de permisos, /me
       documents/        subida, extracción de texto, fragmentos, cola y RAG (/ask)
       ai/               AiProvider: Gemini o el modelo local de prueba
+      widget/           configuración del widget y rutas públicas (/public/widget/:key)
       users/            acceso a datos de negocios y usuarios
       database/         esquema de Drizzle y conexión (PostgreSQL o PGlite)
       config/           variables de entorno validadas con Zod
       health/           /health para Docker y el hosting
-    public/             landing (HTML, CSS y JS sin frameworks)
+    public/             landing, widget.js y una web de ejemplo (demo.html)
     test/               tests e2e
     drizzle/            migraciones SQL
+  web/                  panel en Next.js 16 (App Router, Tailwind, SWR)
+    src/app/(auth)/     ingresar y registro
+    src/app/(panel)/    inicio, documentos, probar, widget, equipo
+    src/lib/api.ts      cliente de la API: sesión, refresh y streaming
 docker-compose.yml      API + PostgreSQL con pgvector + Redis
 .github/workflows/      CI
 ```
@@ -56,6 +65,16 @@ npm run start:dev
 ```
 
 La landing queda en http://localhost:3000 y la documentación de la API en http://localhost:3000/docs. Los datos se guardan en `apps/api/.data/pglite`. Sin `GEMINI_API_KEY` funciona igual, con un modelo local que solo encuentra coincidencias de palabras; sin `REDIS_URL`, los documentos se procesan en el mismo proceso.
+
+Para el panel, en otra terminal:
+
+```bash
+cd apps/web
+npm install
+npm run dev              # http://localhost:3001
+```
+
+Creá una cuenta, subí un documento, probalo en "Probar asistente" y en "Widget" abrí la web de ejemplo para ver el chat embebido.
 
 ### Opción 2: con Docker
 
@@ -91,11 +110,18 @@ npm run lint
 | `GET` | `/documents/:id` | con sesión | Un documento (para esperar a que esté `ready`). |
 | `DELETE` | `/documents/:id` | dueño | Lo borra con sus fragmentos; el asistente deja de usarlo. |
 | `POST` | `/ask` | con sesión | `{ "question": "..." }` → `{ found, answer, sources: [{ documentName, page, excerpt, score }] }`. |
+| `POST` | `/ask/stream` | con sesión | Igual que `/ask`, en streaming (Server-Sent Events: `delta` y al final `done` con las fuentes). |
+| `GET` | `/questions` | con sesión | Preguntas recibidas; `?found=false` para las que quedaron sin respuesta. |
+| `GET` | `/questions/stats` | con sesión | Total, respondidas y sin respuesta. |
+| `GET` | `/widget/settings` | con sesión | Clave, saludo y color del widget. |
+| `PATCH` | `/widget/settings` | dueño | Cambia saludo y color. |
+| `POST` | `/widget/settings/rotate-key` | dueño | Clave nueva; la anterior deja de funcionar. |
+| `GET` | `/public/widget/:key` | público (CORS abierto) | Nombre, saludo y color, para dibujar el chat. |
+| `POST` | `/public/widget/:key/ask` | público (CORS abierto) | Pregunta de un visitante, en streaming. Límite propio por IP. |
 | `GET` | `/health` | público | Estado de la API y de la base. |
 
 ## Próximas etapas
 
-3. **Widget y panel:** chat embebible con un `<script>` y respuestas en streaming; panel en Next.js para el negocio.
 4. **Deploy** y estadísticas.
 
 ## Autor

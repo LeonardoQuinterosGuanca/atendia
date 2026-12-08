@@ -13,6 +13,8 @@ import { createDatabase } from './database/database.js';
 import { DocumentsModule } from './documents/documents.module.js';
 import { HealthController } from './health/health.controller.js';
 import { MembersModule } from './members/members.module.js';
+import { PublicWidgetController } from './widget/widget.controller.js';
+import { WidgetModule } from './widget/widget.module.js';
 
 const MINUTE = 60_000;
 
@@ -69,6 +71,12 @@ const MINUTE = 60_000;
           limit: config.get('AUTH_RATE_LIMIT_PER_MINUTE'),
           skipIf: (context) => context.getClass() !== AuthController,
         },
+        {
+          name: 'widget',
+          ttl: MINUTE,
+          limit: config.get('WIDGET_RATE_LIMIT_PER_MINUTE'),
+          skipIf: (context) => context.getClass() !== PublicWidgetController,
+        },
       ],
     }),
 
@@ -76,6 +84,7 @@ const MINUTE = 60_000;
     AuthModule,
     MembersModule,
     DocumentsModule,
+    WidgetModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

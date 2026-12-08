@@ -7,13 +7,11 @@ export interface ContextChunk {
   content: string;
 }
 
-export interface GeneratedAnswer {
-  /** false si el contexto no alcanzaba para responder. */
-  found: boolean;
-  answer: string;
-  /** Las refs de los fragmentos que usó. */
-  citations: number[];
-}
+/**
+ * Lo que el modelo contesta si el contexto no alcanza. Es una marca fija (y
+ * no "no sé" en lenguaje natural) para poder detectarla sin ambigüedad.
+ */
+export const NOT_FOUND_MARKER = 'NO_ENCONTRADO';
 
 /**
  * Lo que la app necesita de un modelo de IA. Hay dos implementaciones:
@@ -29,10 +27,15 @@ export abstract class AiProvider {
   /** Un vector normalizado por texto, en el mismo orden. */
   abstract embedDocuments(texts: string[]): Promise<number[][]>;
   abstract embedQuery(text: string): Promise<number[]>;
-  abstract answer(
+  /**
+   * La respuesta en texto, de a pedazos a medida que se genera. Cita los
+   * fragmentos con su número entre corchetes ("... $12.000 [1].") o devuelve
+   * NOT_FOUND_MARKER si el contexto no alcanza.
+   */
+  abstract streamAnswer(
     question: string,
     context: ContextChunk[],
-  ): Promise<GeneratedAnswer>;
+  ): AsyncIterable<string>;
 }
 
 /** Lleva un vector a largo 1, así producto punto y coseno coinciden. */

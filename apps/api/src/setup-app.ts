@@ -5,6 +5,9 @@ import { ConfigService } from '@nestjs/config';
 import helmet from 'helmet';
 import type { Env } from './config/env.js';
 
+const PUBLIC_ASK = /^\/public\/widget\/[a-f0-9]{32}\/ask$/;
+const isPublicWidget = (url = '') => url.startsWith('/public/widget/');
+
 /**
  * Lo que comparten main.ts y los tests e2e, para que los tests prueben la
  * misma app que corre en producción.
@@ -13,11 +16,25 @@ export function setupApp(app: NestExpressApplication) {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
   const origins = config.get('CORS_ORIGINS', { infer: true });
 
-  // Headers de seguridad (sin contenido embebible, sin sniffing de tipos, etc.).
-  app.use(helmet());
-  app.enableCors({ origin: origins });
-  // Rechaza con 403 los POST/PUT/DELETE que vienen de páginas de otros sitios.
-  app.enableCsrfProtection({ trustedOrigins: origins });
+  // Headers de seguridad (CSP, sin sniffing de tipos, etc.). widget.js se
+  // carga desde las webs de los negocios: por eso los recursos se pueden
+  // usar desde otros orígenes (Cross-Origin-Resource-Policy).
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+
+  // El panel solo desde sus orígenes; el widget público desde cualquier web.
+  app.enableCors((req: { url?: string }, callback) => {
+    callback(null, {
+      origin: isPublicWidget(req.url) ? '*' : origins,
+    });
+  });
+  // Rechaza con 403 los POST/PUT/DELETE que vienen de páginas de otros
+  // sitios, salvo las preguntas al widget: esas vienen de otros sitios a
+  // propósito, no usan sesión y tienen su propio límite.
+  app.enableCsrfProtection({
+    trustedOrigins: origins,
+    exclude: (req: { method: string; path: string }) =>
+      req.method === 'POST' && PUBLIC_ASK.test(req.path),
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Web de ejemplo · widget de Atendía</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>
+      body { margin: 0; font-family: Georgia, serif; color: #2b2622; background: #faf6f0; }
+      header { padding: 70px 24px 50px; text-align: center; background: linear-gradient(160deg, #f3e3d3, #faf6f0); }
+      h1 { margin: 0 0 10px; font-size: clamp(2rem, 6vw, 3.4rem); }
+      main { max-width: 720px; margin: 0 auto; padding: 30px 24px 120px; line-height: 1.7; }
+      .note { font-family: system-ui, sans-serif; font-size: 14px; padding: 14px 16px; border-radius: 12px; background: #fff; border: 1px dashed #d9c7b4; }
+      code { background: #f1e9df; padding: 2px 6px; border-radius: 6px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1 id="name">Tu negocio</h1>
+      <p>Una web cualquiera, con el widget de Atendía pegado abajo a la derecha.</p>
+    </header>
+    <main>
+      <p class="note" id="note">
+        Esta página simula la web de un negocio. El chat de la esquina es el widget real:
+        responde con los documentos que el negocio subió en el panel.
+      </p>
+      <p>
+        Para ponerlo en cualquier web alcanza con una línea, que el panel te da lista para copiar:
+        <code>&lt;script src=".../widget.js" data-key="..." defer&gt;&lt;/script&gt;</code>
+      </p>
+    </main>
+    <script src="/demo.js"></script>
+  </body>
+</html>

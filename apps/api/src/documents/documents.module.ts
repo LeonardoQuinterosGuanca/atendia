@@ -13,6 +13,7 @@ import {
 import { DocumentsController } from './documents.controller.js';
 import { DocumentsRepository } from './documents.repository.js';
 import { DocumentsService } from './documents.service.js';
+import { QuestionsRepository } from './questions.repository.js';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { DocumentsService } from './documents.service.js';
     DocumentProcessor,
     DocumentsService,
     AnswerService,
+    QuestionsRepository,
     DocumentPolicy,
     {
       // BullMQ si hay Redis; si no, en el mismo proceso.
@@ -49,6 +51,6 @@ import { DocumentsService } from './documents.service.js';
       },
     },
   ],
-  exports: [DocumentQueue],
+  exports: [DocumentQueue, AnswerService],
 })
 export class DocumentsModule {}

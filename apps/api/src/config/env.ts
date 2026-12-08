@@ -29,6 +29,12 @@ export const envSchema = z
       ),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(120),
     AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
+    // Preguntas al widget público por IP: cada una gasta una llamada a la IA.
+    WIDGET_RATE_LIMIT_PER_MINUTE: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(20),
     // Sin GEMINI_API_KEY la API usa un modelo local de prueba (sin IA real):
     // sirve para los tests y para correrla sin cuenta de Google.
     GEMINI_API_KEY: z.string().min(1).optional(),

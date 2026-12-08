@@ -10,6 +10,7 @@ import {
   uuid,
   vector,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 /** Dimensiones de los embeddings (gemini-embedding-001 recortado a 768). */
 export const EMBEDDING_DIMENSIONS = 768;
@@ -28,6 +29,16 @@ const at = (name: string) =>
 export const businesses = pgTable('businesses', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
+  // Clave pública del widget: va en el <script> de la web del negocio, así
+  // que no es secreta. Solo permite preguntar; se puede regenerar.
+  widgetKey: text('widget_key')
+    .notNull()
+    .unique()
+    .default(sql`replace(gen_random_uuid()::text, '-', '')`),
+  widgetGreeting: text('widget_greeting')
+    .notNull()
+    .default('¡Hola! ¿En qué te puedo ayudar?'),
+  widgetColor: text('widget_color').notNull().default('#8b5cf6'),
   createdAt: at('created_at').notNull().defaultNow(),
 });
 
@@ -132,6 +143,32 @@ export const chunks = pgTable(
     index('chunks_embedding_idx').using(
       'hnsw',
       table.embedding.op('vector_cosine_ops'),
+    ),
+  ],
+);
+
+export const QUESTION_SOURCES = ['widget', 'panel', 'api'] as const;
+export type QuestionSource = (typeof QUESTION_SOURCES)[number];
+
+// Cada pregunta que recibe el asistente. Las que quedaron sin respuesta le
+// dicen al negocio qué información le falta cargar.
+export const questions = pgTable(
+  'questions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    businessId: uuid('business_id')
+      .notNull()
+      .references(() => businesses.id, { onDelete: 'cascade' }),
+    question: text('question').notNull(),
+    answer: text('answer').notNull(),
+    found: boolean('found').notNull(),
+    source: text('source', { enum: QUESTION_SOURCES }).notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('questions_business_created_idx').on(
+      table.businessId,
+      table.createdAt,
     ),
   ],
 );

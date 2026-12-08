@@ -2,8 +2,8 @@ import { EMBEDDING_DIMENSIONS } from '../database/schema.js';
 import {
   AiProvider,
   normalize,
+  NOT_FOUND_MARKER,
   type ContextChunk,
-  type GeneratedAnswer,
 } from './ai.provider.js';
 
 const STOPWORDS = new Set(
@@ -52,7 +52,10 @@ export class LocalAiProvider extends AiProvider {
     return Promise.resolve(this.embed(text));
   }
 
-  answer(question: string, context: ContextChunk[]): Promise<GeneratedAnswer> {
+  async *streamAnswer(
+    question: string,
+    context: ContextChunk[],
+  ): AsyncIterable<string> {
     const wanted = new Set(terms(question));
     let best = { score: 0, sentence: '', ref: 0 };
     for (const chunk of context) {
@@ -62,13 +65,15 @@ export class LocalAiProvider extends AiProvider {
       }
     }
     if (best.score === 0) {
-      return Promise.resolve({ found: false, answer: '', citations: [] });
+      yield NOT_FOUND_MARKER;
+      return;
     }
-    return Promise.resolve({
-      found: true,
-      answer: best.sentence.trim(),
-      citations: [best.ref],
-    });
+    // De a una palabra, como haría un modelo de verdad.
+    for (const word of best.sentence.trim().split(/(?<= )/)) {
+      await Promise.resolve();
+      yield word;
+    }
+    yield ` [${best.ref}]`;
   }
 
   private embed(text: string): number[] {

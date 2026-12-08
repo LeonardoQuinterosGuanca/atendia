@@ -57,6 +57,26 @@ jobs:
           REDIS_URL: redis://localhost:6379
       - run: npm run build
 
+  web:
+    name: Panel (lint, tipos, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:3000
+
   docker:
     name: Docker Compose (imagen + PostgreSQL + Redis)
     runs-on: ubuntu-latest

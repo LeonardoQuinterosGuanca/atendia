@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { AiProvider } from '../ai/ai.provider.js';
+import type { QuestionSource } from '../database/schema.js';
+import { CitationStream } from './citation-stream.js';
 import { DocumentsRepository } from './documents.repository.js';
+import { QuestionsRepository } from './questions.repository.js';
 
 // Cuántos fragmentos se le pasan al modelo como contexto.
 const TOP_K = 5;
@@ -23,6 +26,10 @@ export interface Answer {
   sources: Source[];
 }
 
+/** Lo que va saliendo mientras se responde: texto, y al final el resultado. */
+export type AnswerEvent =
+  { type: 'delta'; text: string } | ({ type: 'done' } & Answer);
+
 /**
  * RAG: buscar los fragmentos relevantes del negocio y que el modelo responda
  * solo con ellos, citando de dónde sacó cada cosa.
@@ -30,33 +37,75 @@ export interface Answer {
 @Injectable()
 export class AnswerService {
   constructor(
-    private readonly repository: DocumentsRepository,
+    private readonly documents: DocumentsRepository,
+    private readonly questions: QuestionsRepository,
     private readonly ai: AiProvider,
   ) {}
 
-  async ask(businessId: string, question: string): Promise<Answer> {
+  /** La respuesta de a pedazos, para mostrarla mientras se escribe. */
+  async *stream(
+    businessId: string,
+    question: string,
+    source: QuestionSource,
+  ): AsyncGenerator<AnswerEvent> {
+    const result = yield* this.generate(businessId, question);
+    await this.questions.record({
+      businessId,
+      question,
+      answer: result.answer,
+      found: result.found,
+      source,
+    });
+    yield { type: 'done', ...result };
+  }
+
+  /** La respuesta entera de una vez. */
+  async ask(
+    businessId: string,
+    question: string,
+    source: QuestionSource,
+  ): Promise<Answer> {
+    for await (const event of this.stream(businessId, question, source)) {
+      if (event.type === 'done') {
+        const { type: _, ...answer } = event;
+        return answer;
+      }
+    }
+    throw new Error('El stream terminó sin respuesta');
+  }
+
+  private async *generate(
+    businessId: string,
+    question: string,
+  ): AsyncGenerator<AnswerEvent, Answer> {
     // 1. La pregunta, convertida al mismo espacio de vectores que los fragmentos.
     const embedding = await this.ai.embedQuery(question);
 
     // 2. Los fragmentos más cercanos de ESTE negocio, si son lo bastante cercanos.
-    const results = await this.repository.search(businessId, embedding, TOP_K);
+    const results = await this.documents.search(businessId, embedding, TOP_K);
     const relevant = results.filter((r) => r.distance <= this.ai.maxDistance);
 
     // Sin nada relevante ni se llama al modelo: ahorra plata y no inventa.
-    if (relevant.length === 0) return notFound();
+    if (relevant.length === 0) return yield* notFound();
 
     // 3. El modelo responde con esos fragmentos y dice cuáles usó.
     const context = relevant.map((r, i) => ({ ...r, ref: i + 1 }));
-    const generated = await this.ai.answer(question, context);
-    if (!generated.found) return notFound();
+    const parsed = new CitationStream();
+    for await (const chunk of this.ai.streamAnswer(question, context)) {
+      const text = parsed.push(chunk);
+      if (text) yield { type: 'delta', text };
+    }
+    const rest = parsed.end();
+    if (rest) yield { type: 'delta', text: rest };
+    if (!parsed.found) return yield* notFound();
 
-    const cited = [...new Set(generated.citations)]
+    const cited = [...parsed.citations]
       .map((ref) => context.find((chunk) => chunk.ref === ref))
       .filter((chunk) => chunk !== undefined);
 
     return {
       found: true,
-      answer: generated.answer,
+      answer: parsed.text,
       sources: cited.map((chunk) => ({
         documentId: chunk.documentId,
         documentName: chunk.documentName,
@@ -68,11 +117,10 @@ export class AnswerService {
   }
 }
 
-const notFound = (): Answer => ({
-  found: false,
-  answer: NOT_FOUND_ANSWER,
-  sources: [],
-});
+async function* notFound(): AsyncGenerator<AnswerEvent, Answer> {
+  yield { type: 'delta', text: NOT_FOUND_ANSWER };
+  return { found: false, answer: NOT_FOUND_ANSWER, sources: [] };
+}
 
 function excerpt(text: string, max = 240) {
   return text.length <= max ? text : `${text.slice(0, max).trimEnd()}…`;

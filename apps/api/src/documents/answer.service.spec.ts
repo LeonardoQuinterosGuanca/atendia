@@ -4,6 +4,7 @@ import type {
   DocumentsRepository,
   SearchResult,
 } from './documents.repository.js';
+import type { QuestionsRepository } from './questions.repository.js';
 
 const result = (content: string, distance: number): SearchResult => ({
   documentId: `doc-${content}`,
@@ -13,64 +14,92 @@ const result = (content: string, distance: number): SearchResult => ({
   distance,
 });
 
-function setup(results: SearchResult[], citations: number[], found = true) {
+function setup(results: SearchResult[], chunks: string[]) {
   const ai = {
     maxDistance: 0.5,
     embedQuery: vi.fn().mockResolvedValue([1, 0]),
-    answer: vi
-      .fn()
-      .mockResolvedValue({ found, answer: 'Respuesta', citations }),
+    streamAnswer: vi.fn(async function* () {
+      for (const chunk of chunks) yield await Promise.resolve(chunk);
+    }),
   };
-  const repository = { search: vi.fn().mockResolvedValue(results) };
+  const documents = { search: vi.fn().mockResolvedValue(results) };
+  const questions = { record: vi.fn().mockResolvedValue(undefined) };
   const service = new AnswerService(
-    repository as unknown as DocumentsRepository,
+    documents as unknown as DocumentsRepository,
+    questions as unknown as QuestionsRepository,
     ai as unknown as AiProvider,
   );
-  return { service, ai, repository };
+  return { service, ai, documents, questions };
 }
 
 describe('AnswerService', () => {
   it('busca solo en el negocio de quien pregunta', async () => {
-    const { service, repository } = setup([], []);
-    await service.ask('negocio-1', '¿Abren hoy?');
-    expect(repository.search).toHaveBeenCalledWith('negocio-1', [1, 0], 5);
+    const { service, documents } = setup([], []);
+    await service.ask('negocio-1', '¿Abren hoy?', 'api');
+    expect(documents.search).toHaveBeenCalledWith('negocio-1', [1, 0], 5);
   });
 
-  it('sin fragmentos cercanos no llama al modelo', async () => {
-    const { service, ai } = setup([result('lejos', 0.9)], [1]);
-    const answer = await service.ask('negocio-1', '¿Abren hoy?');
+  it('sin fragmentos cercanos no llama al modelo, y lo registra', async () => {
+    const { service, ai, questions } = setup([result('lejos', 0.9)], []);
+    const answer = await service.ask('negocio-1', '¿Abren hoy?', 'widget');
     expect(answer).toEqual({
       found: false,
       answer: NOT_FOUND_ANSWER,
       sources: [],
     });
-    expect(ai.answer).not.toHaveBeenCalled();
+    expect(ai.streamAnswer).not.toHaveBeenCalled();
+    expect(questions.record).toHaveBeenCalledWith({
+      businessId: 'negocio-1',
+      question: '¿Abren hoy?',
+      answer: NOT_FOUND_ANSWER,
+      found: false,
+      source: 'widget',
+    });
   });
 
-  it('pasa solo los relevantes y devuelve las fuentes citadas, sin repetir', async () => {
+  it('transmite el texto sin citas y termina con las fuentes citadas', async () => {
     const { service, ai } = setup(
       [result('a', 0.1), result('b', 0.3), result('c', 0.7)],
-      [2, 2, 9],
+      ['El corte ', 'sale $8.000 [', '2]. Y algo más [2, 9].'],
     );
-    const answer = await service.ask('negocio-1', '¿Precio?');
+    const events = [];
+    for await (const event of service.stream(
+      'negocio-1',
+      '¿Precio?',
+      'panel',
+    )) {
+      events.push(event);
+    }
 
-    const context = ai.answer.mock.calls[0][1] as { ref: number }[];
-    expect(context.map((c) => c.ref)).toEqual([1, 2]);
+    const [[, context]] = ai.streamAnswer.mock.calls as unknown as [
+      [string, { ref: number }[]],
+    ];
+    expect(context.map((c) => c.ref)).toEqual([1, 2]); // el lejano no va
+    const text = events
+      .filter((e) => e.type === 'delta')
+      .map((e) => e.text)
+      .join('');
+    expect(text).toBe('El corte sale $8.000. Y algo más.');
     // La cita 9 no existe y la 2 está repetida: queda una sola fuente.
-    expect(answer.sources).toEqual([
-      {
-        documentId: 'doc-b',
-        documentName: 'b.pdf',
-        page: 1,
-        excerpt: 'b',
-        score: 0.7,
-      },
-    ]);
+    expect(events.at(-1)).toEqual({
+      type: 'done',
+      found: true,
+      answer: text,
+      sources: [
+        {
+          documentId: 'doc-b',
+          documentName: 'b.pdf',
+          page: 1,
+          excerpt: 'b',
+          score: 0.7,
+        },
+      ],
+    });
   });
 
   it('si el modelo dice que no alcanza, responde que no sabe', async () => {
-    const { service } = setup([result('a', 0.1)], [], false);
-    const answer = await service.ask('negocio-1', '¿Precio?');
+    const { service } = setup([result('a', 0.1)], ['NO_ENCONTRADO']);
+    const answer = await service.ask('negocio-1', '¿Precio?', 'api');
     expect(answer.found).toBe(false);
     expect(answer.answer).toBe(NOT_FOUND_ANSWER);
   });
