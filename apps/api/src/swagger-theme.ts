@@ -47,6 +47,11 @@ const css = `
   .swagger-ui .dialog-ux .modal-ux { background: #12121f; border-color: rgba(255,255,255,.12); }
   .swagger-ui .dialog-ux .modal-ux-header h3, .swagger-ui .dialog-ux .modal-ux-content p,
   .swagger-ui .dialog-ux .modal-ux-content h4 { color: #ecebf5; }
+  .swagger-ui section.models { border-color: rgba(255,255,255,.1); }
+  .swagger-ui section.models .model-container { background: rgba(255,255,255,.04) !important; border-radius: 10px; }
+  .swagger-ui section.models .model-container:hover { background: rgba(139,92,246,.1) !important; }
+  .swagger-ui .model-box { background: transparent !important; }
+  .swagger-ui .model, .swagger-ui .model-title, .swagger-ui .prop-type { color: #ecebf5; }
   .swagger-ui .highlight-code, .swagger-ui .microlight { border-radius: 10px; }
 `;
 

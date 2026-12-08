@@ -29,6 +29,15 @@ export const envSchema = z
       ),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(120),
     AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
+    // Sin GEMINI_API_KEY la API usa un modelo local de prueba (sin IA real):
+    // sirve para los tests y para correrla sin cuenta de Google.
+    GEMINI_API_KEY: z.string().min(1).optional(),
+    GEMINI_MODEL: z.string().default('gemini-3.8-flash'),
+    GEMINI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
+    // Con REDIS_URL los documentos se procesan en una cola de BullMQ (con
+    // reintentos y en segundo plano); sin ella, en el mismo proceso.
+    REDIS_URL: z.url().optional(),
+    MAX_UPLOAD_MB: z.coerce.number().positive().default(5),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.DATABASE_URL, {
     message: 'En producción DATABASE_URL es obligatoria',

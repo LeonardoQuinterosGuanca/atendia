@@ -1,12 +1,24 @@
 import {
   boolean,
+  customType,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
   timestamp,
   uuid,
+  vector,
 } from 'drizzle-orm/pg-core';
+
+/** Dimensiones de los embeddings (gemini-embedding-001 recortado a 768). */
+export const EMBEDDING_DIMENSIONS = 768;
+
+// bytea: node-postgres devuelve Buffer y PGlite Uint8Array; se unifica en Buffer.
+const bytea = customType<{ data: Buffer; driverData: Uint8Array }>({
+  dataType: () => 'bytea',
+  fromDriver: (value) => Buffer.from(value),
+});
 
 const at = (name: string) =>
   timestamp(name, { withTimezone: true, mode: 'date' });
@@ -55,5 +67,71 @@ export const refreshTokens = pgTable(
     index('refresh_tokens_family_id_idx').on(table.familyId),
     index('refresh_tokens_user_id_idx').on(table.userId),
     index('refresh_tokens_family_expires_at_idx').on(table.familyExpiresAt),
+  ],
+);
+
+export const DOCUMENT_STATUSES = [
+  'pending',
+  'processing',
+  'ready',
+  'failed',
+] as const;
+export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
+
+// Lo que sube el negocio (precios, horarios, preguntas frecuentes). El archivo
+// se guarda en la base para que el worker lo procese aunque corra en otra
+// máquina; con archivos grandes iría a un storage tipo S3.
+export const documents = pgTable(
+  'documents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    businessId: uuid('business_id')
+      .notNull()
+      .references(() => businesses.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    file: bytea('file').notNull(),
+    status: text('status', { enum: DOCUMENT_STATUSES })
+      .notNull()
+      .default('pending'),
+    error: text('error'),
+    chunkCount: integer('chunk_count').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    processedAt: at('processed_at'),
+  },
+  (table) => [index('documents_business_id_idx').on(table.businessId)],
+);
+
+// Cada documento partido en fragmentos con su embedding: el vector que
+// representa su significado. Las preguntas se responden buscando los
+// fragmentos más cercanos. businessId se repite acá para filtrar por negocio
+// sin hacer un join en la búsqueda.
+export const chunks = pgTable(
+  'chunks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    businessId: uuid('business_id')
+      .notNull()
+      .references(() => businesses.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    page: integer('page'),
+    content: text('content').notNull(),
+    embedding: vector('embedding', {
+      dimensions: EMBEDDING_DIMENSIONS,
+    }).notNull(),
+  },
+  (table) => [
+    index('chunks_document_id_idx').on(table.documentId),
+    index('chunks_business_id_idx').on(table.businessId),
+    // Índice HNSW: búsqueda aproximada por distancia coseno, rápida aunque
+    // haya cientos de miles de fragmentos.
+    index('chunks_embedding_idx').using(
+      'hnsw',
+      table.embedding.op('vector_cosine_ops'),
+    ),
   ],
 );

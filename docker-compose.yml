@@ -2,7 +2,7 @@
 # API en http://localhost:3000 (documentación en /docs).
 services:
   db:
-    # PostgreSQL con pgvector, que la etapa de búsqueda semántica va a usar.
+    # PostgreSQL con pgvector: guarda los embeddings y busca por similitud.
     image: pgvector/pgvector:pg17
     environment:
       POSTGRES_USER: atendia
@@ -18,10 +18,22 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    # La cola de BullMQ que procesa los documentos.
+    image: redis:8-alpine
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   api:
     build: ./apps/api
     environment:
       DATABASE_URL: postgres://atendia:atendia@db:5432/atendia
+      REDIS_URL: redis://redis:6379
+      # Opcional: sin clave se usa el modelo local de prueba.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       # Solo para probar en tu máquina: en producción va un secreto propio.
       JWT_SECRET: ${JWT_SECRET:-solo-para-desarrollo-local-cambiame-0123456789}
       CORS_ORIGINS: http://localhost:3001
@@ -29,6 +41,8 @@ services:
       - '3000:3000'
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
 volumes:

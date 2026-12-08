@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
+import { vector } from '@electric-sql/pglite-pgvector';
 import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate as migratePg } from 'drizzle-orm/node-postgres/migrator';
@@ -38,7 +39,7 @@ export async function createDatabase({
 
   // PGlite crea la carpeta de datos, pero no las carpetas padre.
   if (pgliteDataDir) mkdirSync(pgliteDataDir, { recursive: true });
-  const client = new PGlite(pgliteDataDir);
+  const client = new PGlite({ dataDir: pgliteDataDir, extensions: { vector } });
   const db = drizzlePglite({ client, schema });
   await migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER });
   return db as unknown as Database;

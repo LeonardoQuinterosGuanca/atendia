@@ -830,7 +830,7 @@ abbr {
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, var(--green) 25%, var(--border) 25%);
+  background: linear-gradient(90deg, var(--green) 50%, var(--border) 50%);
 }
 
 .milestone {
@@ -969,7 +969,7 @@ abbr {
     right: auto;
     width: 2px;
     height: auto;
-    background: linear-gradient(180deg, var(--green) 25%, var(--border) 25%);
+    background: linear-gradient(180deg, var(--green) 50%, var(--border) 50%);
   }
 
   .milestone {
