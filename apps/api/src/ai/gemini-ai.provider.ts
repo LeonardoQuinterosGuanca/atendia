@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { EMBEDDING_DIMENSIONS } from '../database/schema.js';
 import {
   AiProvider,
@@ -28,6 +28,7 @@ export class GeminiAiProvider extends AiProvider {
     apiKey: string,
     private readonly model: string,
     private readonly embeddingModel: string,
+    private readonly thinkingLevel: keyof typeof ThinkingLevel = 'MINIMAL',
   ) {
     super();
     this.client = new GoogleGenAI({ apiKey });
@@ -65,7 +66,11 @@ export class GeminiAiProvider extends AiProvider {
     const stream = await this.client.models.generateContentStream({
       model: this.model,
       contents: `Fragmentos:\n${fragments}\n\nPregunta del cliente: ${question}`,
-      config: { systemInstruction: SYSTEM_INSTRUCTION, temperature: 0.2 },
+      config: {
+        systemInstruction: SYSTEM_INSTRUCTION,
+        temperature: 0.2,
+        thinkingConfig: { thinkingLevel: ThinkingLevel[this.thinkingLevel] },
+      },
     });
     for await (const chunk of stream) {
       if (chunk.text) yield chunk.text;

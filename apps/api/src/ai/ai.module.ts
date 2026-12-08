@@ -18,6 +18,7 @@ import { LocalAiProvider } from './local-ai.provider.js';
             apiKey,
             config.get('GEMINI_MODEL'),
             config.get('GEMINI_EMBEDDING_MODEL'),
+            config.get('GEMINI_THINKING_LEVEL'),
           );
         }
         if (config.get('NODE_ENV') !== 'test') {

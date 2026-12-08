@@ -40,6 +40,12 @@ export const envSchema = z
     GEMINI_API_KEY: z.string().min(1).optional(),
     GEMINI_MODEL: z.string().default('gemini-3.8-flash'),
     GEMINI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
+    // Cuánto "piensa" el modelo antes de responder. Para respuestas cortas
+    // con los fragmentos ya dados alcanza el mínimo, y la primera palabra
+    // llega en un par de segundos en vez de decenas.
+    GEMINI_THINKING_LEVEL: z
+      .enum(['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'])
+      .default('MINIMAL'),
     // Con REDIS_URL los documentos se procesan en una cola de BullMQ (con
     // reintentos y en segundo plano); sin ella, en el mismo proceso.
     REDIS_URL: z.url().optional(),
