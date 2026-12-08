@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="es" class="no-js">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atendía · Tu negocio responde solo, con tu información</title>
+    <meta
+      name="description"
+      content="Asistente con IA que responde a los clientes de cada negocio usando solo su información, y dice de dónde la sacó."
+    />
+    <meta name="theme-color" content="#07070f" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="aurora" aria-hidden="true">
+      <span></span><span></span><span></span>
+    </div>
+    <div class="grain" aria-hidden="true"></div>
+
+    <header class="nav">
+      <a class="brand" href="/" aria-label="Atendía, inicio">
+        <span class="orb" aria-hidden="true"></span>
+        Atendía
+      </a>
+      <nav class="nav__links" aria-label="Secciones">
+        <a href="#como-funciona">Cómo funciona</a>
+        <a href="#tecnologia">Tecnología</a>
+        <a href="#etapas">Etapas</a>
+      </nav>
+      <a class="status" id="status" href="/health" title="Estado de la API en vivo">
+        <span class="status__dot"></span>
+        <span class="status__text">Consultando la API…</span>
+      </a>
+    </header>
+
+    <main>
+      <!-- Hero -->
+      <section class="hero">
+        <div class="hero__copy">
+          <p class="eyebrow reveal">Asistente con IA para negocios</p>
+          <h1 class="reveal">
+            Tu negocio responde solo.<br />
+            <span class="gradient-text" id="rotating">Con tu información.</span>
+          </h1>
+          <p class="lead reveal">
+            Subís tus precios, horarios y preguntas frecuentes. Atendía responde a
+            tus clientes <strong>solo con eso</strong>, y te muestra de qué
+            documento sacó cada respuesta. Sin inventar.
+          </p>
+          <div class="cta reveal">
+            <a class="btn btn--primary magnetic" href="/docs">
+              Explorar la API
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+            </a>
+            <a
+              class="btn btn--ghost magnetic"
+              href="https://github.com/LeonardoQuinterosGuanca/atendia"
+              target="_blank"
+              rel="noopener"
+              >Ver el código</a
+            >
+          </div>
+        </div>
+
+        <!-- Demo: así va a responder el asistente (búsqueda + respuesta con fuente) -->
+        <div class="demo reveal" aria-label="Demostración animada del asistente">
+          <div class="demo__glow" aria-hidden="true"></div>
+          <div class="demo__window">
+            <div class="demo__bar">
+              <span></span><span></span><span></span>
+              <p>Peluquería Norte · asistente</p>
+            </div>
+
+            <div class="docs" aria-hidden="true">
+              <div class="doc" data-doc="precios">
+                <div class="doc__name">📄 precios.pdf</div>
+                <i></i><i></i><i></i>
+              </div>
+              <div class="doc" data-doc="horarios">
+                <div class="doc__name">🕘 horarios.txt</div>
+                <i></i><i></i><i></i>
+              </div>
+              <div class="doc" data-doc="faq">
+                <div class="doc__name">💬 preguntas.pdf</div>
+                <i></i><i></i><i></i>
+              </div>
+              <div class="scanner"></div>
+            </div>
+
+            <div class="chat" id="chat" aria-live="polite"></div>
+
+            <div class="demo__input">
+              <span id="typing"></span><span class="caret"></span>
+            </div>
+          </div>
+          <p class="demo__note">
+            Demo animada. El chat real llega en la etapa 3; la API de la etapa 1 ya
+            está andando en <a href="/docs">/docs</a>.
+          </p>
+        </div>
+      </section>
+
+      <!-- Cómo funciona -->
+      <section class="section" id="como-funciona">
+        <p class="eyebrow reveal">Cómo funciona</p>
+        <h2 class="reveal">De un PDF a una respuesta con fuente</h2>
+        <p class="section__lead reveal">
+          Es la técnica que usan los asistentes serios para no inventar:
+          <abbr title="Retrieval-Augmented Generation">RAG</abbr>. Primero se busca
+          lo relevante en tus documentos, después la IA responde solo con eso.
+        </p>
+
+        <div class="pipeline reveal">
+          <svg class="pipeline__wire" viewBox="0 0 1000 76" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="wire" x1="0" x2="1">
+                <stop offset="0" stop-color="#8b5cf6" />
+                <stop offset="0.5" stop-color="#22d3ee" />
+                <stop offset="1" stop-color="#f472b6" />
+              </linearGradient>
+            </defs>
+            <path id="wirePath" d="M100 38 C 160 24, 240 52, 300 38 S 440 24, 500 38 S 640 52, 700 38 S 840 24, 900 38" />
+            <circle r="5"><animateMotion dur="4s" repeatCount="indefinite"><mpath href="#wirePath" /></animateMotion></circle>
+            <circle r="5"><animateMotion dur="4s" begin="1.3s" repeatCount="indefinite"><mpath href="#wirePath" /></animateMotion></circle>
+            <circle r="5"><animateMotion dur="4s" begin="2.6s" repeatCount="indefinite"><mpath href="#wirePath" /></animateMotion></circle>
+          </svg>
+          <ol class="steps">
+            <li class="step"><span class="step__icon">📄</span><b>Subís un documento</b><small>PDF o texto, desde el panel</small></li>
+            <li class="step"><span class="step__icon">✂️</span><b>Se divide en partes</b><small>En segundo plano, con una cola (Redis)</small></li>
+            <li class="step"><span class="step__icon">🧭</span><b>Embeddings</b><small>Cada parte pasa a un vector de significado</small></li>
+            <li class="step"><span class="step__icon">🔎</span><b>Búsqueda semántica</b><small>pgvector encuentra lo más parecido a la pregunta</small></li>
+            <li class="step"><span class="step__icon">✨</span><b>Respuesta con fuente</b><small>Gemini responde y cita el documento</small></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- Tecnología -->
+      <section class="section" id="tecnologia">
+        <p class="eyebrow reveal">Por dentro</p>
+        <h2 class="reveal">Hecho como en producción</h2>
+        <div class="cards">
+          <article class="card reveal">
+            <span class="card__tag">NestJS 12</span>
+            <h3>API modular</h3>
+            <p>Módulos, inyección de dependencias, guards globales y validación estricta de todo lo que entra.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card__tag">JWT</span>
+            <h3>Sesiones que se defienden</h3>
+            <p>Tokens de 15 minutos y refresh tokens que rotan. Si reaparece uno usado, se corta la sesión entera.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card__tag">Multi-tenant</span>
+            <h3>Cada negocio, aislado</h3>
+            <p>Toda consulta filtra por negocio. Lo de otro negocio da 404, como si no existiera.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card__tag">PostgreSQL</span>
+            <h3>Drizzle + migraciones</h3>
+            <p>Esquema en TypeScript y transacciones. En los tests, PostgreSQL corre dentro de Node con PGlite.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card__tag">OWASP</span>
+            <h3>Seguridad de base</h3>
+            <p>Helmet, CORS, CSRF, límite de intentos de login y errores que no revelan qué emails existen.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card__tag">CI/CD</span>
+            <h3>Docker y GitHub Actions</h3>
+            <p>Cada push corre lint, tipos, tests contra PostgreSQL real y prueba la imagen Docker.</p>
+          </article>
+        </div>
+        <dl class="numbers reveal">
+          <div><dt data-count="29">0</dt><dd>tests automáticos</dd></div>
+          <div><dt data-count="9">0</dt><dd>endpoints documentados</dd></div>
+          <div><dt data-count="0" data-prefix="$">$0</dt><dd>de costo para correrlo</dd></div>
+        </dl>
+      </section>
+
+      <!-- Etapas -->
+      <section class="section" id="etapas">
+        <p class="eyebrow reveal">En construcción, por etapas</p>
+        <h2 class="reveal">Hoja de ruta</h2>
+        <ol class="timeline">
+          <li class="milestone milestone--done reveal">
+            <b>1 · La base</b>
+            <p>API, login, roles, multi-tenant, tests, Docker y CI.</p>
+          </li>
+          <li class="milestone reveal">
+            <b>2 · Documentos y RAG</b>
+            <p>Carga de PDFs, cola con Redis, embeddings y búsqueda con pgvector.</p>
+          </li>
+          <li class="milestone reveal">
+            <b>3 · Widget y panel</b>
+            <p>Chat embebible con respuestas en streaming y panel en Next.js.</p>
+          </li>
+          <li class="milestone reveal">
+            <b>4 · Deploy</b>
+            <p>Publicado, con estadísticas para cada negocio.</p>
+          </li>
+        </ol>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        Hecho por
+        <a href="https://leonardoquinterosguanca.github.io/portfolio/" target="_blank" rel="noopener"
+          >Máximo Leonardo Quinteros Guanca</a
+        >
+        · <a href="https://github.com/LeonardoQuinterosGuanca/atendia" target="_blank" rel="noopener">GitHub</a>
+        · <a href="/docs">API</a>
+      </p>
+    </footer>
+  </body>
+</html>

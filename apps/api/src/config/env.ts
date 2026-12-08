@@ -1,0 +1,52 @@
+import { z } from 'zod';
+
+// Variables de entorno validadas al arrancar: si falta algo o está mal,
+// la app no levanta y el error dice qué variable revisar.
+export const envSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
+    PORT: z.coerce.number().int().positive().default(3000),
+    // Sin DATABASE_URL se usa PGlite (PostgreSQL dentro de Node): en memoria,
+    // o en PGLITE_DATA_DIR si está definida.
+    DATABASE_URL: z.url().optional(),
+    PGLITE_DATA_DIR: z.string().min(1).optional(),
+    JWT_SECRET: z
+      .string()
+      .min(32, 'JWT_SECRET necesita al menos 32 caracteres'),
+    JWT_ISSUER: z.string().default('atendia-api'),
+    ACCESS_TOKEN_TTL: z.string().default('15m'),
+    // Orígenes del panel web que pueden llamar a la API, separados por coma.
+    CORS_ORIGINS: z
+      .string()
+      .default('http://localhost:3001')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter(Boolean),
+      ),
+    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(120),
+    AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || env.DATABASE_URL, {
+    message: 'En producción DATABASE_URL es obligatoria',
+    path: ['DATABASE_URL'],
+  });
+
+export type Env = z.infer<typeof envSchema>;
+
+export function validateEnv(raw: Record<string, unknown>): Env {
+  // Una variable vacía (`DATABASE_URL=`) cuenta como no definida.
+  const defined = Object.fromEntries(
+    Object.entries(raw).filter(([, value]) => value !== ''),
+  );
+  const result = envSchema.safeParse(defined);
+  if (!result.success) {
+    throw new Error(
+      `Configuración inválida:\n${z.prettifyError(result.error)}`,
+    );
+  }
+  return result.data;
+}

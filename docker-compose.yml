@@ -1,0 +1,35 @@
+# Levanta todo con un comando:  docker compose up --build
+# API en http://localhost:3000 (documentación en /docs).
+services:
+  db:
+    # PostgreSQL con pgvector, que la etapa de búsqueda semántica va a usar.
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: atendia
+      POSTGRES_PASSWORD: atendia
+      POSTGRES_DB: atendia
+    ports:
+      - '5432:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U atendia -d atendia']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./apps/api
+    environment:
+      DATABASE_URL: postgres://atendia:atendia@db:5432/atendia
+      # Solo para probar en tu máquina: en producción va un secreto propio.
+      JWT_SECRET: ${JWT_SECRET:-solo-para-desarrollo-local-cambiame-0123456789}
+      CORS_ORIGINS: http://localhost:3001
+    ports:
+      - '3000:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:
