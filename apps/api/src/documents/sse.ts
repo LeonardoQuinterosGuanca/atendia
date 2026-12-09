@@ -1,6 +1,10 @@
 import type { Request, Response } from 'express';
 import { Logger } from '@nestjs/common';
 import { AiQuotaError } from '../ai/ai.provider.js';
+import {
+  reportError,
+  reportWarning,
+} from '../observability/error-reporting.js';
 import type { AnswerEvent } from './answer.service.js';
 
 const logger = new Logger('SSE');
@@ -56,9 +60,11 @@ export async function sendEvents(
   } catch (error) {
     if (error instanceof AiQuotaError) {
       logger.warn(error.message.slice(0, 300));
+      reportWarning('Cuota de la IA agotada');
       send('error', { message: BUSY_MESSAGE });
     } else {
       logger.error(error);
+      reportError(error);
       send('error', { message: 'No se pudo generar la respuesta.' });
     }
   } finally {

@@ -14,7 +14,9 @@ describe('Auth (e2e)', () => {
   });
 
   it('GET /health responde sin sesión', async () => {
-    await http().get('/health').expect(200, { status: 'ok', database: 'up' });
+    await http()
+      .get('/health')
+      .expect(200, { status: 'ok', database: 'up', commit: null });
   });
 
   describe('registro', () => {

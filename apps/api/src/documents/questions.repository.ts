@@ -3,8 +3,10 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, count, desc, eq, gte, max, sql } from 'drizzle-orm';
 import type { Database } from '../database/database.js';
 import {
+  answerFailures,
   QUESTION_SOURCES,
   questions,
+  type FailureReason,
   type QuestionSource,
 } from '../database/schema.js';
 import { fillDays, statsWindow } from './stats-window.js';
@@ -21,6 +23,16 @@ export class QuestionsRepository {
     source: QuestionSource;
   }) {
     await this.db.insert(questions).values(input);
+  }
+
+  /** Una pregunta que no se pudo contestar por una falla, no por falta de datos. */
+  async recordFailure(input: {
+    businessId: string;
+    question: string;
+    source: QuestionSource;
+    reason: FailureReason;
+  }) {
+    await this.db.insert(answerFailures).values(input);
   }
 
   /** Las últimas preguntas; con found=false, las que quedaron sin respuesta. */
@@ -77,29 +89,53 @@ export class QuestionsRepository {
     // Mismas preguntas escritas distinto ("Envíos?" / "envíos") cuentan juntas.
     const normalized = sql<string>`lower(trim(${questions.question}))`;
 
-    const [daily, sources, top] = await Promise.all([
-      this.db
-        .select({ date: day, total: count(), answered: answeredCount })
-        .from(questions)
-        .where(inWindow)
-        .groupBy(day),
-      this.db
-        .select({ source: questions.source, total: count() })
-        .from(questions)
-        .where(inWindow)
-        .groupBy(questions.source),
-      this.db
-        .select({
-          question: sql<string>`min(${questions.question})`,
-          count: count(),
-          lastAskedAt: max(questions.createdAt),
-        })
-        .from(questions)
-        .where(and(inWindow, eq(questions.found, false)))
-        .groupBy(normalized)
-        .orderBy(desc(count()), desc(max(questions.createdAt)))
-        .limit(5),
-    ]);
+    const failuresInWindow = and(
+      eq(answerFailures.businessId, businessId),
+      gte(answerFailures.createdAt, since),
+    );
+
+    const [daily, sources, top, failureCounts, recentFailures] =
+      await Promise.all([
+        this.db
+          .select({ date: day, total: count(), answered: answeredCount })
+          .from(questions)
+          .where(inWindow)
+          .groupBy(day),
+        this.db
+          .select({ source: questions.source, total: count() })
+          .from(questions)
+          .where(inWindow)
+          .groupBy(questions.source),
+        this.db
+          .select({
+            question: sql<string>`min(${questions.question})`,
+            count: count(),
+            lastAskedAt: max(questions.createdAt),
+          })
+          .from(questions)
+          .where(and(inWindow, eq(questions.found, false)))
+          .groupBy(normalized)
+          .orderBy(desc(count()), desc(max(questions.createdAt)))
+          .limit(5),
+        this.db
+          .select({ reason: answerFailures.reason, total: count() })
+          .from(answerFailures)
+          .where(failuresInWindow)
+          .groupBy(answerFailures.reason),
+        this.db
+          .select({
+            question: answerFailures.question,
+            reason: answerFailures.reason,
+            source: answerFailures.source,
+            createdAt: answerFailures.createdAt,
+          })
+          .from(answerFailures)
+          .where(failuresInWindow)
+          .orderBy(desc(answerFailures.createdAt))
+          .limit(5),
+      ]);
+    const quota = failureCounts.find((r) => r.reason === 'quota')?.total ?? 0;
+    const errors = failureCounts.find((r) => r.reason === 'error')?.total ?? 0;
 
     const filled = fillDays(dates, daily);
     const total = filled.reduce((sum, d) => sum + d.total, 0);
@@ -117,6 +153,14 @@ export class QuestionsRepository {
       ) as Record<QuestionSource, number>,
       daily: filled,
       topUnanswered: top,
+      // Las fallas no entran en total/answered: son preguntas sin contestar
+      // por un problema del servicio, no por falta de información.
+      failures: {
+        total: quota + errors,
+        quota,
+        error: errors,
+        recent: recentFailures,
+      },
     };
   }
 }

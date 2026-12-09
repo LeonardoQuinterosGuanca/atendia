@@ -172,3 +172,29 @@ export const questions = pgTable(
     ),
   ],
 );
+
+export const FAILURE_REASONS = ['quota', 'error'] as const;
+export type FailureReason = (typeof FAILURE_REASONS)[number];
+
+// Preguntas que el asistente no pudo contestar por una falla (cuota de la IA
+// agotada, un error), no por falta de información. Van aparte para no
+// mezclarse con las "sin respuesta", y para que una caída se vea en el panel.
+export const answerFailures = pgTable(
+  'answer_failures',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    businessId: uuid('business_id')
+      .notNull()
+      .references(() => businesses.id, { onDelete: 'cascade' }),
+    question: text('question').notNull(),
+    source: text('source', { enum: QUESTION_SOURCES }).notNull(),
+    reason: text('reason', { enum: FAILURE_REASONS }).notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('answer_failures_business_created_idx').on(
+      table.businessId,
+      table.createdAt,
+    ),
+  ],
+);

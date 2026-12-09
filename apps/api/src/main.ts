@@ -5,11 +5,18 @@ import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 import type { Env } from './config/env.js';
+import { initErrorReporting } from './observability/error-reporting.js';
 import { setupApp } from './setup-app.js';
 import { swaggerTheme } from './swagger-theme.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const config = app.get<ConfigService<Env, true>>(ConfigService);
+  initErrorReporting({
+    dsn: config.get('SENTRY_DSN', { infer: true }),
+    environment: config.get('NODE_ENV', { infer: true }),
+    release: config.get('RENDER_GIT_COMMIT', { infer: true }),
+  });
   setupApp(app);
 
   // Documentación interactiva de la API en /docs.
@@ -31,7 +38,6 @@ async function bootstrap() {
     swaggerOptions: { persistAuthorization: true },
   });
 
-  const config = app.get<ConfigService<Env, true>>(ConfigService);
   await app.listen(config.get('PORT', { infer: true }));
 }
 await bootstrap();

@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { CountUp } from "@/components/count-up";
 import { Card, PageHeader, Skeleton } from "@/components/ui";
 import { formatDate, formatDay } from "@/lib/format";
-import type { QuestionSource, StatsReport } from "@/lib/types";
+import type { FailureReason, QuestionSource, StatsReport } from "@/lib/types";
 
 // Colores del gráfico, validados para fondo oscuro (banda de luminosidad,
 // contraste y separación para daltonismo): cian = respondida, rosa = sin respuesta.
@@ -51,6 +51,10 @@ export default function StatsPage() {
         />
         <Tile label="Sin respuesta" value={data?.unanswered} />
       </div>
+
+      {data && data.failures.total > 0 && (
+        <FailuresCard failures={data.failures} />
+      )}
 
       <Card className="mt-4">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -107,6 +111,52 @@ export default function StatsPage() {
         </Card>
       </div>
     </>
+  );
+}
+
+const FAILURE_LABELS: Record<FailureReason, string> = {
+  quota: "Cuota de la IA agotada",
+  error: "Error del servicio",
+};
+
+/**
+ * Preguntas que no se contestaron porque algo falló (no porque faltara
+ * información). Solo aparece si hubo alguna: es un aviso, no un gráfico.
+ */
+function FailuresCard({ failures }: { failures: StatsReport["failures"] }) {
+  return (
+    <section
+      role="status"
+      className="mt-4 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5"
+    >
+      <h2 className="flex items-center gap-2 font-semibold text-amber-200">
+        <span aria-hidden>⚠</span>
+        {failures.total === 1
+          ? "1 pregunta no se pudo contestar"
+          : `${failures.total} preguntas no se pudieron contestar`}
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        No es que faltara información: el asistente falló.
+        {failures.quota > 0 &&
+          " Si es la cuota de la IA, se renueva sola cada día; con más visitas conviene pasar a un plan pago."}
+      </p>
+      <ul className="mt-3 divide-y divide-line text-sm">
+        {failures.recent.map((f) => (
+          <li
+            key={`${f.createdAt}-${f.question}`}
+            className="flex items-center gap-3 py-2"
+          >
+            <span className="min-w-0 flex-1 truncate">{f.question}</span>
+            <span className="shrink-0 text-xs text-muted">
+              {FAILURE_LABELS[f.reason]}
+            </span>
+            <span className="shrink-0 text-xs text-muted">
+              {formatDate(f.createdAt)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

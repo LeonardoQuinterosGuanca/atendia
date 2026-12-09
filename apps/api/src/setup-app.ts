@@ -1,11 +1,13 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ValidationPipe } from '@nestjs/common';
+import { HttpAdapterHost } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import type { Env } from './config/env.js';
+import { ReportingExceptionFilter } from './observability/error-reporting.js';
 
 const PUBLIC_ASK = /^\/public\/widget\/[a-f0-9]{32}\/ask$/;
 const isPublicWidget = (url = '') => url.startsWith('/public/widget/');
@@ -53,6 +55,10 @@ export function setupApp(app: NestExpressApplication) {
       req.method === 'POST' && PUBLIC_ASK.test(req.path),
   });
 
+  // Los 5xx van a Sentry (si está configurado) antes de responder.
+  app.useGlobalFilters(
+    new ReportingExceptionFilter(app.get(HttpAdapterHost).httpAdapter),
+  );
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true, // descarta campos que el DTO no declara

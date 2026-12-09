@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AiProvider } from '../ai/ai.provider.js';
 import { chunkPages } from './chunking.js';
+import { reportError } from '../observability/error-reporting.js';
 import { DocumentsRepository } from './documents.repository.js';
 import { extractPages } from './text-extraction.js';
 
@@ -53,6 +54,7 @@ export class DocumentProcessor {
       const permanent = error instanceof UnprocessableDocumentError;
       if (finalAttempt || permanent) {
         this.logger.warn(`Documento ${documentId} falló: ${String(error)}`);
+        if (!permanent) reportError(error, { documentId });
         await this.repository.markFailed(
           documentId,
           permanent

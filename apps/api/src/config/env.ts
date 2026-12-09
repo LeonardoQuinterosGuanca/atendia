@@ -58,6 +58,11 @@ export const envSchema = z
     // detrás de un proxy todas las visitas parecen venir de la misma IP y
     // compartirían el límite de pedidos.
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    // Con SENTRY_DSN los errores se reportan a Sentry; sin ella, solo al log.
+    SENTRY_DSN: z.url().optional(),
+    // El commit que está corriendo. Render la define sola; /health la muestra
+    // para que la prueba posterior al deploy sepa cuándo terminó.
+    RENDER_GIT_COMMIT: z.string().optional(),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.DATABASE_URL, {
     message: 'En producción DATABASE_URL es obligatoria',

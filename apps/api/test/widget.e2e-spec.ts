@@ -1,7 +1,9 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Response } from 'superagent';
 import request from 'supertest';
+import { AiProvider, AiQuotaError } from '../src/ai/ai.provider.js';
 import { NOT_FOUND_ANSWER } from '../src/documents/answer.service.js';
+import { BUSY_MESSAGE } from '../src/documents/sse.js';
 import {
   bearer,
   createTestApp,
@@ -217,6 +219,37 @@ describe('Widget público y streaming (e2e)', () => {
       .set(bearer(owner.accessToken))
       .expect(200);
     expect(list.body[0].source).toBe('panel');
+  });
+
+  it('si la IA se queda sin cuota, el visitante lo sabe y el panel lo muestra', async () => {
+    const { owner, key } = await businessWithDocument('Florería Luna');
+    vi.spyOn(app.get(AiProvider), 'embedQuery').mockRejectedValueOnce(
+      new AiQuotaError('Gemini: cuota agotada (429).'),
+    );
+
+    const res = await askWidget(key, '¿Hacen ramos de novia?').expect(200);
+    expect(parseEvents(res.body as string)).toEqual([
+      { event: 'error', data: { message: BUSY_MESSAGE } },
+    ]);
+
+    const stats = await http()
+      .get('/stats?days=7')
+      .set(bearer(owner.accessToken))
+      .expect(200);
+    // No cuenta como pregunta sin respuesta: es una falla del servicio.
+    expect(stats.body).toMatchObject({ total: 0, unanswered: 0 });
+    expect(stats.body.failures).toEqual({
+      total: 1,
+      quota: 1,
+      error: 0,
+      recent: [
+        expect.objectContaining({
+          question: '¿Hacen ramos de novia?',
+          reason: 'quota',
+          source: 'widget',
+        }),
+      ],
+    });
   });
 
   it('una clave inexistente o mal formada da 404', async () => {

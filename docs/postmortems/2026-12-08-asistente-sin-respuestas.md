@@ -98,8 +98,8 @@ Unas 25 veces más rápido, con respuestas igual de correctas y citadas en las 4
 | --- | --- | --- |
 | `LOW` por defecto y red de seguridad ante un 400 | Que una configuración inválida degrade en vez de cortar el servicio | Hecho |
 | Tests del proveedor con el cliente reemplazado | Cubrir el código que habla con Gemini | Hecho |
-| Prueba automática después de cada deploy: una pregunta real al widget, falla si llega `event: error` | Detectar en minutos, no en horas | Pendiente |
-| Registrar las preguntas que fallan (o mandarlas a Sentry) y mostrarlas en el panel | Que una caída se vea en el tablero | Pendiente |
+| Prueba automática después de cada deploy: una pregunta real al widget, falla si llega `event: error` | Detectar en minutos, no en horas | Hecho: `.github/workflows/smoke.yml`, con `/health` informando el commit |
+| Registrar las preguntas que fallan, mostrarlas en el panel y mandar los errores a Sentry | Que una caída se vea en el tablero | Hecho: tabla `answer_failures`, aviso en Estadísticas y Sentry opcional |
 | Medir latencia separando el arranque en frío del modelo | Saber cuánto tarda de verdad Gemini | Hecho: 27–51 s con el servicio despierto |
 | Pasar a `gemini-3.5-flash-lite` y separar la cuota agotada de los errores | Cerrar la segunda falla y bajar la latencia | Hecho: primera palabra en 1,1–1,3 s (antes 27–51 s) |
 | Revisar en AI Studio la cuota real del modelo nuevo y decidir si hace falta el plan pago | Que la cuota alcance para un negocio real | Pendiente |

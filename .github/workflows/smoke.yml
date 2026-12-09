@@ -1,0 +1,67 @@
+name: Prueba en producción
+
+# Después de cada push que Render publica, espera a que el commit nuevo esté
+# corriendo y le hace una pregunta real al widget. Si el asistente no
+# responde, el workflow falla y GitHub avisa por mail. Existe por el
+# postmortem del 8/12: un deploy dejó al asistente sin responder durante
+# horas y nadie se enteró.
+on:
+  push:
+    branches: [main]
+    # Los mismos caminos que el buildFilter de render.yaml: si Render no
+    # publica, no hay nada que probar.
+    paths:
+      - 'apps/**'
+      - Dockerfile
+  workflow_dispatch:
+
+concurrency:
+  group: smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Deploy publicado y asistente respondiendo
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      URL: ${{ vars.ATENDIA_URL || 'https://atendia-domj.onrender.com' }}
+      # Clave pública del widget de un negocio de prueba (no es secreta: va en
+      # el <script> de cualquier web). Se define en Settings → Variables.
+      WIDGET_KEY: ${{ vars.ATENDIA_WIDGET_KEY }}
+      QUESTION: ${{ vars.ATENDIA_SMOKE_QUESTION || '¿Qué horarios de atención tienen?' }}
+    steps:
+      - name: Esperar a que Render publique este commit
+        run: |
+          for i in $(seq 1 75); do
+            commit=$(curl -s --max-time 60 "$URL/health" | jq -r '.commit // empty' || true)
+            if [ "$commit" = "$GITHUB_SHA" ]; then
+              echo "Corriendo $commit"
+              exit 0
+            fi
+            echo "Todavía corre ${commit:-?}; espero..."
+            sleep 20
+          done
+          echo "::error::Después de 25 minutos Render no publicó $GITHUB_SHA"
+          exit 1
+
+      - name: Preguntarle al asistente
+        run: |
+          if [ -z "$WIDGET_KEY" ]; then
+            echo "::warning::Falta la variable ATENDIA_WIDGET_KEY: no se prueba el asistente"
+            exit 0
+          fi
+          body=$(jq -n --arg q "$QUESTION" '{question: $q}')
+          response=$(curl -s -N --max-time 120 -X POST "$URL/public/widget/$WIDGET_KEY/ask" \
+            -H 'content-type: application/json' --data "$body")
+          if ! grep -q '^event: done' <<<"$response"; then
+            echo "::error::El asistente no respondió"
+            echo "$response" | head -c 1000
+            exit 1
+          fi
+          answer=$(grep -A1 '^event: done' <<<"$response" | sed -n 's/^data: //p')
+          echo "$answer" | jq '{found, answer}'
+          if [ "$(jq -r .found <<<"$answer")" != "true" ]; then
+            echo "::error::El asistente respondió, pero sin encontrar la información de prueba"
+            exit 1
+          fi

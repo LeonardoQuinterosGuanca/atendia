@@ -22,5 +22,7 @@ services:
         generateValue: true
       - key: GEMINI_API_KEY # se pega a mano; sin ella usa el modelo local de prueba
         sync: false
+      - key: SENTRY_DSN # opcional, se pega a mano: los errores van a Sentry
+        sync: false
       - key: TRUST_PROXY # Render pone un proxy delante: la IP real viene en X-Forwarded-For
         value: "1"

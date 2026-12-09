@@ -1,4 +1,4 @@
-import type { AiProvider } from '../ai/ai.provider.js';
+import { AiQuotaError, type AiProvider } from '../ai/ai.provider.js';
 import { AnswerService, NOT_FOUND_ANSWER } from './answer.service.js';
 import type {
   DocumentsRepository,
@@ -23,7 +23,10 @@ function setup(results: SearchResult[], chunks: string[]) {
     }),
   };
   const documents = { search: vi.fn().mockResolvedValue(results) };
-  const questions = { record: vi.fn().mockResolvedValue(undefined) };
+  const questions = {
+    record: vi.fn().mockResolvedValue(undefined),
+    recordFailure: vi.fn().mockResolvedValue(undefined),
+  };
   const service = new AnswerService(
     documents as unknown as DocumentsRepository,
     questions as unknown as QuestionsRepository,
@@ -102,5 +105,28 @@ describe('AnswerService', () => {
     const answer = await service.ask('negocio-1', '¿Precio?', 'api');
     expect(answer.found).toBe(false);
     expect(answer.answer).toBe(NOT_FOUND_ANSWER);
+  });
+
+  it('si el modelo falla, anota la falla con su motivo y sigue con el error', async () => {
+    const { service, ai, questions } = setup([result('cerca', 0.1)], []);
+    ai.embedQuery.mockRejectedValueOnce(new AiQuotaError('429'));
+    await expect(
+      service.ask('negocio-1', '¿Abren hoy?', 'widget'),
+    ).rejects.toBeInstanceOf(AiQuotaError);
+    expect(questions.recordFailure).toHaveBeenCalledWith({
+      businessId: 'negocio-1',
+      question: '¿Abren hoy?',
+      source: 'widget',
+      reason: 'quota',
+    });
+    expect(questions.record).not.toHaveBeenCalled();
+
+    ai.embedQuery.mockRejectedValueOnce(new Error('se cayó la red'));
+    await expect(
+      service.ask('negocio-1', '¿Y mañana?', 'panel'),
+    ).rejects.toThrow('se cayó la red');
+    expect(questions.recordFailure).toHaveBeenLastCalledWith(
+      expect.objectContaining({ reason: 'error', source: 'panel' }),
+    );
   });
 });

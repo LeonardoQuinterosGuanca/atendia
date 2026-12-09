@@ -22,6 +22,7 @@ Hecho en cuatro etapas: API con autenticación y multi-tenant; documentos y RAG;
 | **Multi-tenant** | Cada negocio es un tenant. Todas las consultas filtran por `businessId`; pedir algo de otro negocio da 404, como si no existiera. |
 | **PostgreSQL + Drizzle ORM** | Esquema en TypeScript, migraciones versionadas, transacciones. En desarrollo y tests usa **PGlite** (PostgreSQL dentro de Node), sin instalar nada. |
 | **Seguridad (OWASP)** | Validación estricta de entrada (rechaza campos de más), Helmet, CORS, protección CSRF, límite de intentos de login, mensajes de error que no revelan qué emails existen. |
+| **Observabilidad** | Las preguntas que fallan (cuota de la IA agotada, errores) se guardan aparte y el panel muestra un aviso con el motivo, sin mezclarlas con las que no tenían respuesta. Errores 5xx y fallas a **Sentry** (opcional, con `SENTRY_DSN`), sin mandar cuerpos, headers ni datos de los visitantes. `/health` dice qué commit corre, y después de cada deploy un workflow espera ese commit y le hace una pregunta real al asistente: si no responde, falla y GitHub avisa. Nació de un [incidente real](docs/postmortems/2026-12-08-asistente-sin-respuestas.md). |
 | **Tests** | Unitarios + e2e con Vitest y Supertest sobre la app completa. Incluye la suite oficial que verifica el store de tokens, con las carreras de concurrencia. |
 | **Estadísticas por negocio** | Preguntas por día (en la zona horaria del negocio), por canal (widget, panel, API), porcentaje respondido y las preguntas sin respuesta que más se repiten, agrupadas aunque estén escritas distinto. Gráfico propio con tooltip, vista de tabla y colores validados para daltonismo. |
 | **Docker** | Imagen multi-etapa que corre sin privilegios, con healthcheck: compila el panel y la API y deja solo lo necesario. `docker compose up` levanta todo + PostgreSQL (pgvector) + Redis. |
@@ -129,7 +130,7 @@ npm run lint
 | `POST` | `/widget/settings/rotate-key` | dueño | Clave nueva; la anterior deja de funcionar. |
 | `GET` | `/public/widget/:key` | público (CORS abierto) | Nombre, saludo y color, para dibujar el chat. |
 | `POST` | `/public/widget/:key/ask` | público (CORS abierto) | Pregunta de un visitante, en streaming. Límite propio por IP. |
-| `GET` | `/health` | público | Estado de la API y de la base. |
+| `GET` | `/health` | público | Estado de la API y de la base, y el commit que está corriendo. |
 
 ## Deploy
 

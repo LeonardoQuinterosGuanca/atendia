@@ -21,5 +21,5 @@ Los servicios dependen de una clase abstracta `AiProvider` (`embedDocuments`, `e
 
 ## Consecuencias
 
-- **A favor:** 70 tests sin red ni costo. La app corre sin clave. Cambiar de proveedor (Claude, OpenAI, un modelo propio) es escribir una clase nueva.
-- **En contra, y aprendido a los golpes:** los tests **nunca ejercitan el código de `GeminiAiProvider`** contra el servicio real. Un parámetro que Gemini rechaza pasa el CI en verde y rompe producción. Eso pasó: ver el [postmortem del 8/12](../postmortems/2026-12-08-asistente-sin-respuestas.md). Desde entonces el proveedor tiene tests propios con el cliente reemplazado, y queda pendiente una prueba automática contra producción después de cada deploy.
+- **A favor:** 72 tests sin red ni costo. La app corre sin clave. Cambiar de proveedor (Claude, OpenAI, un modelo propio) es escribir una clase nueva.
+- **En contra, y aprendido a los golpes:** los tests **nunca ejercitan el código de `GeminiAiProvider`** contra el servicio real. Un parámetro que Gemini rechaza pasa el CI en verde y rompe producción. Eso pasó: ver el [postmortem del 8/12](../postmortems/2026-12-08-asistente-sin-respuestas.md). Desde entonces el proveedor tiene tests propios con el cliente reemplazado, y una prueba automática le hace una pregunta real a producción después de cada deploy.

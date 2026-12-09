@@ -1,6 +1,6 @@
 // Lo que devuelve la API de Atendía (apps/api).
 
-export type Role = 'owner' | 'member';
+export type Role = "owner" | "member";
 
 export interface User {
   id: string;
@@ -20,7 +20,7 @@ export interface Tokens {
   refreshToken: string;
 }
 
-export type DocumentStatus = 'pending' | 'processing' | 'ready' | 'failed';
+export type DocumentStatus = "pending" | "processing" | "ready" | "failed";
 
 export interface DocumentItem {
   id: string;
@@ -71,7 +71,7 @@ export interface WidgetSettings {
   color: string;
 }
 
-export type QuestionSource = 'widget' | 'panel' | 'api';
+export type QuestionSource = "widget" | "panel" | "api";
 
 export interface StatsReport {
   days: number;
@@ -81,4 +81,18 @@ export interface StatsReport {
   bySource: Record<QuestionSource, number>;
   daily: { date: string; total: number; answered: number }[];
   topUnanswered: { question: string; count: number; lastAskedAt: string }[];
+  /** Preguntas que no se contestaron por una falla del servicio. */
+  failures: {
+    total: number;
+    quota: number;
+    error: number;
+    recent: {
+      question: string;
+      reason: FailureReason;
+      source: QuestionSource;
+      createdAt: string;
+    }[];
+  };
 }
+
+export type FailureReason = "quota" | "error";

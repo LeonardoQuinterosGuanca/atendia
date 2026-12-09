@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { AiProvider } from '../ai/ai.provider.js';
+import { Injectable, Logger } from '@nestjs/common';
+import { AiProvider, AiQuotaError } from '../ai/ai.provider.js';
 import type { QuestionSource } from '../database/schema.js';
 import { CitationStream } from './citation-stream.js';
 import { DocumentsRepository } from './documents.repository.js';
@@ -42,13 +42,29 @@ export class AnswerService {
     private readonly ai: AiProvider,
   ) {}
 
+  private readonly logger = new Logger(AnswerService.name);
+
   /** La respuesta de a pedazos, para mostrarla mientras se escribe. */
   async *stream(
     businessId: string,
     question: string,
     source: QuestionSource,
   ): AsyncGenerator<AnswerEvent> {
-    const result = yield* this.generate(businessId, question);
+    let result: Answer;
+    try {
+      result = yield* this.generate(businessId, question);
+    } catch (error) {
+      // Se anota para que la falla se vea en el panel, y se sigue con el error.
+      await this.questions
+        .recordFailure({
+          businessId,
+          question,
+          source,
+          reason: error instanceof AiQuotaError ? 'quota' : 'error',
+        })
+        .catch((cause: unknown) => this.logger.error(cause));
+      throw error;
+    }
     await this.questions.record({
       businessId,
       question,
