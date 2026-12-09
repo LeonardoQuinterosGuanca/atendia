@@ -54,6 +54,17 @@ Please retry in 4h9m44s
 
 Agravante: el visitante veía el mismo "No se pudo generar la respuesta" que ante un error de código, y el log mostraba un JSON de 40 líneas. Desde afuera, una cuota agotada y un bug eran indistinguibles.
 
+### Resultado
+
+Con el servicio despierto, en producción, después del deploy de `480d826` (9/12 01:04):
+
+| | Primera palabra | Respuesta completa |
+| --- | --- | --- |
+| `gemini-3.8-flash`, nivel por defecto (medio) | 27–51 s | 28–52 s |
+| `gemini-3.5-flash-lite`, nivel por defecto (mínimo) | **1,1–1,3 s** | **1,3–1,9 s** |
+
+Unas 25 veces más rápido, con respuestas igual de correctas y citadas en las 4 preguntas de prueba.
+
 ### Qué se cambió por esta falla
 
 - **Modelo por defecto `gemini-3.5-flash-lite`** (estable según la documentación de Gemini, el más rápido de la línea 3.5 y con razonamiento mínimo por defecto). La cuota es por modelo: cambiar de modelo no comparte el límite agotado de `gemini-3.8-flash`. Los números exactos del plan gratis no están en la documentación; se ven en AI Studio.
@@ -90,6 +101,6 @@ Agravante: el visitante veía el mismo "No se pudo generar la respuesta" que ant
 | Prueba automática después de cada deploy: una pregunta real al widget, falla si llega `event: error` | Detectar en minutos, no en horas | Pendiente |
 | Registrar las preguntas que fallan (o mandarlas a Sentry) y mostrarlas en el panel | Que una caída se vea en el tablero | Pendiente |
 | Medir latencia separando el arranque en frío del modelo | Saber cuánto tarda de verdad Gemini | Hecho: 27–51 s con el servicio despierto |
-| Pasar a `gemini-3.5-flash-lite` y separar la cuota agotada de los errores | Cerrar la segunda falla y bajar la latencia | Hecho; falta medir en producción |
+| Pasar a `gemini-3.5-flash-lite` y separar la cuota agotada de los errores | Cerrar la segunda falla y bajar la latencia | Hecho: primera palabra en 1,1–1,3 s (antes 27–51 s) |
 | Revisar en AI Studio la cuota real del modelo nuevo y decidir si hace falta el plan pago | Que la cuota alcance para un negocio real | Pendiente |
 | Antes de cambiar un parámetro de un servicio externo, revisar la documentación del **modelo concreto** que está configurado | Evitar la misma clase de error | Práctica |
