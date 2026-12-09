@@ -15,6 +15,7 @@ Hecho en cuatro etapas: API con autenticación y multi-tenant; documentos y RAG;
 | **IA intercambiable y testeable** | Los servicios dependen de una clase abstracta `AiProvider`. En producción es Gemini; en tests, un modelo local determinista: los tests no usan red ni cuestan plata. El prompt trata el texto de los documentos como datos, no como instrucciones (defensa contra *prompt injection*). |
 | **Widget embebible** | `<script src=".../widget.js" data-key="..." defer>` y aparece el chat en cualquier web. JavaScript sin dependencias, dentro de un **Shadow DOM** (los estilos de la web no lo rompen). La respuesta llega en **streaming** (Server-Sent Events) y muestra de qué documento salió. La clave es pública y solo sirve para preguntar; CORS y CSRF se abren **solo** para esas rutas, con su propio límite por IP. |
 | **Atención humana en vivo (WebSocket)** | Si el asistente no sabe, el visitante aprieta "Hablar con una persona" y el panel la ve llegar al instante (con contador en el menú y en la pestaña). Alguien del equipo la toma, responde y el visitante lo ve sin recargar; mientras tanto el asistente no contesta. El WebSocket solo **empuja** eventos y se abre con un ticket de un solo uso; todas las acciones van por REST. Si dos personas la toman a la vez, una gana (transición condicional en la base). Al recargar la web, el visitante recupera la conversación. [Por qué así](docs/adr/0006-websocket-solo-para-empujar.md). |
+| **Plan Pro con Mercado Pago** | Gratis (100 respuestas por mes, 5 documentos) y Pro con **suscripción mensual de Mercado Pago**. Los límites se controlan antes de llamar a la IA (402 si se pasó; al visitante del widget no se le habla de planes). El webhook solo avisa "algo cambió": la API **le pregunta el estado a Mercado Pago** y verifica la firma HMAC, así un aviso falso no puede regalar Pro. Al volver del pago el panel sincroniza sin esperar al webhook. Si cancela, sigue Pro hasta lo que pagó. Sin credenciales, desarrollo y tests usan un cobro simulado. [Por qué así](docs/adr/0007-cobros-con-mercado-pago.md). |
 | **Streaming con citas** | El modelo cita con `[1]`, `[2]` mientras escribe. Un parser incremental saca esas marcas del texto (aunque lleguen partidas entre dos pedazos) y las convierte en fuentes al final. |
 | **Panel en Next.js 16** | Login y registro, documentos con arrastrar y soltar y estado en vivo, chat de prueba en streaming, configuración del widget con vista previa, equipo, y las preguntas que quedaron **sin respuesta** (lo que le falta cargar al negocio). React 19, Tailwind 4, SWR. |
 | **Backend con NestJS 12** | Módulos, inyección de dependencias, guards globales, pipes de validación, ESM. |
@@ -35,7 +36,7 @@ Hecho en cuatro etapas: API con autenticación y multi-tenant; documentos y RAG;
 
 ## Decisiones e incidentes
 
-- [Decisiones de arquitectura (ADR)](docs/adr/README.md): por qué pgvector y no una base vectorial aparte, por qué BullMQ con alternativa en proceso, el proveedor de IA intercambiable, el panel estático servido por la API y los refresh tokens rotativos y el WebSocket solo para empujar eventos. Cada una con lo que se descartó y lo que cuesta.
+- [Decisiones de arquitectura (ADR)](docs/adr/README.md): por qué pgvector y no una base vectorial aparte, por qué BullMQ con alternativa en proceso, el proveedor de IA intercambiable, el panel estático servido por la API y los refresh tokens rotativos, el WebSocket solo para empujar eventos y los cobros con Mercado Pago. Cada una con lo que se descartó y lo que cuesta.
 - [Postmortem del 8/12/2026](docs/postmortems/2026-12-08-asistente-sin-respuestas.md): un arreglo de latencia dejó al asistente sin responder durante unas 4 horas. Causa, por qué el CI no lo atrapó y qué se cambió.
 
 ## Arquitectura
@@ -143,6 +144,11 @@ npm run lint
 | `POST` | `/conversations/:id/messages` | con sesión | Responde (y la toma si nadie la tenía). |
 | `POST` | `/conversations/:id/release` | con sesión | Se la devuelve al asistente. |
 | `POST` | `/conversations/:id/close` | con sesión | La cierra. |
+| `GET` | `/billing` | con sesión | Plan, uso del mes, límites y precio de Pro. |
+| `POST` | `/billing/subscribe` | dueño | `{ "email" }` (de su cuenta de Mercado Pago) → `{ checkoutUrl }` para pagar. |
+| `POST` | `/billing/sync` | dueño | Pregunta el estado real a Mercado Pago (al volver del pago). |
+| `POST` | `/billing/cancel` | dueño | Cancela; sigue Pro hasta lo que pagó. |
+| `POST` | `/billing/webhooks/mercadopago` | Mercado Pago | Aviso de cambios en la suscripción (firma verificada). |
 | `GET` | `/health` | público | Estado de la API y de la base, y el commit que está corriendo. |
 
 ## Deploy

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MulterModule } from '@nestjs/platform-express';
+import { BillingModule } from '../billing/billing.module.js';
 import type { Env } from '../config/env.js';
 import { AnswerService } from './answer.service.js';
 import { DocumentPolicy } from './document.policy.js';
@@ -17,6 +18,7 @@ import { QuestionsRepository } from './questions.repository.js';
 
 @Module({
   imports: [
+    BillingModule,
     // Archivos en memoria (van directo a la base) y con tamaño máximo.
     MulterModule.registerAsync({
       inject: [ConfigService],

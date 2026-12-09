@@ -7,6 +7,7 @@ import { DrizzleModule } from '@nestjs/drizzle';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthController } from './auth/auth.controller.js';
 import { AiModule } from './ai/ai.module.js';
+import { BillingModule } from './billing/billing.module.js';
 import { ConversationsModule } from './conversations/conversations.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { validateEnv, type Env } from './config/env.js';
@@ -87,6 +88,7 @@ const MINUTE = 60_000;
     DocumentsModule,
     WidgetModule,
     ConversationsModule,
+    BillingModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

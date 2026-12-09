@@ -1,4 +1,5 @@
 import { AiQuotaError, type AiProvider } from '../ai/ai.provider.js';
+import type { BillingService } from '../billing/billing.service.js';
 import { AnswerService, NOT_FOUND_ANSWER } from './answer.service.js';
 import type {
   DocumentsRepository,
@@ -27,10 +28,12 @@ function setup(results: SearchResult[], chunks: string[]) {
     record: vi.fn().mockResolvedValue(undefined),
     recordFailure: vi.fn().mockResolvedValue(undefined),
   };
+  const billing = { assertCanAnswer: vi.fn().mockResolvedValue(undefined) };
   const service = new AnswerService(
     documents as unknown as DocumentsRepository,
     questions as unknown as QuestionsRepository,
     ai as unknown as AiProvider,
+    billing as unknown as BillingService,
   );
   return { service, ai, documents, questions };
 }

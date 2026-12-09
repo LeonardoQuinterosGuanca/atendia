@@ -63,6 +63,21 @@ export const envSchema = z
     // El commit que está corriendo. Render la define sola; /health la muestra
     // para que la prueba posterior al deploy sepa cuándo terminó.
     RENDER_GIT_COMMIT: z.string().optional(),
+    // Render la define sola (https://<servicio>.onrender.com).
+    RENDER_EXTERNAL_URL: z.url().optional(),
+    // Dónde está el panel, para que Mercado Pago vuelva ahí después de pagar.
+    // Sin definir: RENDER_EXTERNAL_URL/panel, o el panel de desarrollo.
+    PANEL_URL: z.url().optional(),
+    // Plan Pro con Mercado Pago. Sin el access token, en producción no se
+    // puede contratar; en desarrollo y tests se usa un cobro simulado.
+    MERCADOPAGO_ACCESS_TOKEN: z.string().min(1).optional(),
+    // Para verificar la firma de los webhooks (Tus integraciones > Webhooks).
+    MERCADOPAGO_WEBHOOK_SECRET: z.string().min(1).optional(),
+    PRO_PRICE_ARS: z.coerce.number().positive().default(15000),
+    FREE_ANSWERS_PER_MONTH: z.coerce.number().int().positive().default(100),
+    FREE_DOCUMENTS: z.coerce.number().int().positive().default(5),
+    PRO_ANSWERS_PER_MONTH: z.coerce.number().int().positive().default(3000),
+    PRO_DOCUMENTS: z.coerce.number().int().positive().default(100),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.DATABASE_URL, {
     message: 'En producción DATABASE_URL es obligatoria',

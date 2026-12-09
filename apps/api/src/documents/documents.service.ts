@@ -4,6 +4,7 @@ import {
   NotFoundException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
+import { BillingService } from '../billing/billing.service.js';
 import type { User } from '../users/user.js';
 import { DocumentQueue } from './document.queue.js';
 import { DocumentsRepository } from './documents.repository.js';
@@ -14,6 +15,7 @@ export class DocumentsService {
   constructor(
     private readonly repository: DocumentsRepository,
     private readonly queue: DocumentQueue,
+    private readonly billing: BillingService,
   ) {}
 
   /**
@@ -32,6 +34,7 @@ export class DocumentsService {
         `Formatos aceptados: ${Object.keys(SUPPORTED_TYPES).join(', ')}`,
       );
     }
+    await this.billing.assertCanAddDocument(user.businessId);
 
     const document = await this.repository.create({
       businessId: user.businessId,

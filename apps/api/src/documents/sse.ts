@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { Logger } from '@nestjs/common';
 import { AiQuotaError } from '../ai/ai.provider.js';
+import { PlanLimitError } from '../billing/plan-limit.error.js';
 import {
   reportError,
   reportWarning,
@@ -58,7 +59,9 @@ export async function sendEvents(
       }
     }
   } catch (error) {
-    if (error instanceof AiQuotaError) {
+    if (error instanceof PlanLimitError) {
+      send('error', { message: error.message });
+    } else if (error instanceof AiQuotaError) {
       logger.warn(error.message.slice(0, 300));
       reportWarning('Cuota de la IA agotada');
       send('error', { message: BUSY_MESSAGE });

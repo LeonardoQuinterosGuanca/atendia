@@ -272,3 +272,28 @@ export const conversationMessages = pgTable(
     ),
   ],
 );
+
+export const SUBSCRIPTION_STATUSES = [
+  'pending', // creada, esperando que el dueño pague en Mercado Pago
+  'authorized', // activa: se cobra todos los meses
+  'paused',
+  'cancelled',
+] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+// La suscripción al plan Pro de cada negocio (una por negocio: se reusa la
+// fila si se vuelve a suscribir). El estado real lo tiene Mercado Pago; esta
+// es la copia que se actualiza con cada webhook o sincronización.
+export const subscriptions = pgTable('subscriptions', {
+  businessId: uuid('business_id')
+    .primaryKey()
+    .references(() => businesses.id, { onDelete: 'cascade' }),
+  provider: text('provider').notNull(),
+  externalId: text('external_id').notNull().unique(),
+  status: text('status', { enum: SUBSCRIPTION_STATUSES }).notNull(),
+  checkoutUrl: text('checkout_url'),
+  // Hasta cuándo está pago: si se cancela, sigue siendo Pro hasta esa fecha.
+  paidUntil: at('paid_until'),
+  createdAt: at('created_at').notNull().defaultNow(),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+});

@@ -10,6 +10,7 @@ Cada archivo registra una decisión que costaría cambiar: qué problema había,
 | [0004](0004-panel-estatico-servido-por-la-api.md) | Exportar el panel como archivos estáticos y servirlo desde la API | Aceptada |
 | [0005](0005-refresh-tokens-rotativos.md) | Refresh tokens que rotan en cada uso y detectan reuso | Aceptada |
 | [0006](0006-websocket-solo-para-empujar.md) | Conversaciones en vivo: WebSocket solo para empujar, acciones por REST | Aceptada |
+| [0007](0007-cobros-con-mercado-pago.md) | Cobros con suscripciones de Mercado Pago; el webhook solo avisa | Aceptada |
 
 ## Formato
 

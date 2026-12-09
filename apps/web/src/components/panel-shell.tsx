@@ -24,6 +24,7 @@ const NAV = [
   { href: "/probar", label: "Probar asistente", icon: "✦" },
   { href: "/widget", label: "Widget", icon: "◧" },
   { href: "/equipo", label: "Equipo", icon: "◍" },
+  { href: "/plan", label: "Plan", icon: "◆" },
 ] as const;
 
 /**

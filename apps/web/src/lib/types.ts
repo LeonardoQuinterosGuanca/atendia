@@ -131,3 +131,20 @@ export type RealtimeEvent =
       conversationId: string;
       message: ConversationMessage;
     };
+
+export type Plan = "free" | "pro";
+export type SubscriptionStatus =
+  "pending" | "authorized" | "paused" | "cancelled";
+
+export interface PlanLimits {
+  answersPerMonth: number;
+  documents: number;
+}
+
+export interface BillingOverview {
+  plan: Plan;
+  limits: PlanLimits;
+  usage: { answers: number; documents: number };
+  pro: { priceArs: number; limits: PlanLimits; available: boolean };
+  subscription: { status: SubscriptionStatus; paidUntil: string | null } | null;
+}

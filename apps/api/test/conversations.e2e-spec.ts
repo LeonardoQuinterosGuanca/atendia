@@ -21,7 +21,9 @@ type Event = Record<string, any>;
 async function connect(url: string) {
   const socket = new WebSocket(url);
   const events: Event[] = [];
-  socket.on('message', (data) => events.push(JSON.parse(String(data))));
+  socket.on('message', (data) =>
+    events.push(JSON.parse((data as Buffer).toString())),
+  );
   const closed = new Promise<number>((resolve) =>
     socket.on('close', (code) => resolve(code)),
   );

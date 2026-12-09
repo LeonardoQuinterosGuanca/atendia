@@ -56,7 +56,9 @@ export function setupApp(app: NestExpressApplication) {
   app.enableCsrfProtection({
     trustedOrigins: origins,
     exclude: (req: { method: string; path: string }) =>
-      req.method === 'POST' && PUBLIC_POST.test(req.path),
+      req.method === 'POST' &&
+      (PUBLIC_POST.test(req.path) ||
+        req.path === '/billing/webhooks/mercadopago'),
   });
 
   // WebSocket (/ws) sobre el mismo servidor HTTP: mismo puerto y dominio.

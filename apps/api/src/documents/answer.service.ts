@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AiProvider, AiQuotaError } from '../ai/ai.provider.js';
+import { BillingService } from '../billing/billing.service.js';
 import type { QuestionSource } from '../database/schema.js';
 import { CitationStream } from './citation-stream.js';
 import { DocumentsRepository } from './documents.repository.js';
@@ -40,6 +41,7 @@ export class AnswerService {
     private readonly documents: DocumentsRepository,
     private readonly questions: QuestionsRepository,
     private readonly ai: AiProvider,
+    private readonly billing: BillingService,
   ) {}
 
   private readonly logger = new Logger(AnswerService.name);
@@ -50,6 +52,8 @@ export class AnswerService {
     question: string,
     source: QuestionSource,
   ): AsyncGenerator<AnswerEvent> {
+    // Si ya usó las respuestas del mes de su plan, ni se llama a la IA.
+    await this.billing.assertCanAnswer(businessId, source);
     let result: Answer;
     try {
       result = yield* this.generate(businessId, question);

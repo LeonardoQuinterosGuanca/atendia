@@ -36,6 +36,13 @@
       "when": 1796790550304,
       "tag": "0004_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796791749836,
+      "tag": "0005_subscriptions",
+      "breakpoints": true
     }
   ]
 }

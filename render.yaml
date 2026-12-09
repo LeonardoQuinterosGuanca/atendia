@@ -24,5 +24,9 @@ services:
         sync: false
       - key: SENTRY_DSN # opcional, se pega a mano: los errores van a Sentry
         sync: false
+      - key: MERCADOPAGO_ACCESS_TOKEN # se pega a mano; sin ella no se puede contratar Pro
+        sync: false
+      - key: MERCADOPAGO_WEBHOOK_SECRET # opcional, se pega a mano: verifica la firma de los webhooks
+        sync: false
       - key: TRUST_PROXY # Render pone un proxy delante: la IP real viene en X-Forwarded-For
         value: "1"
