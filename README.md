@@ -31,6 +31,11 @@ Hecho en cuatro etapas: API con autenticación y multi-tenant; documentos y RAG;
 | **Sesión del panel** | Access token solo en memoria; refresh token rotativo en `localStorage`, renovado automáticamente ante un 401 (con un solo refresh a la vez aunque fallen varios pedidos juntos). |
 | **Landing animada** | En `/`: demo del asistente buscando en los documentos y respondiendo con fuente, flujo RAG animado en SVG, estado de la API en vivo. HTML, CSS y JS sin frameworks, con CSP estricta y respeto por `prefers-reduced-motion`. |
 
+## Decisiones e incidentes
+
+- [Decisiones de arquitectura (ADR)](docs/adr/README.md): por qué pgvector y no una base vectorial aparte, por qué BullMQ con alternativa en proceso, el proveedor de IA intercambiable, el panel estático servido por la API y los refresh tokens rotativos. Cada una con lo que se descartó y lo que cuesta.
+- [Postmortem del 8/12/2026](docs/postmortems/2026-12-08-asistente-sin-respuestas.md): un arreglo de latencia dejó al asistente sin responder durante unas 4 horas. Causa, por qué el CI no lo atrapó y qué se cambió.
+
 ## Arquitectura
 
 ```
@@ -53,6 +58,7 @@ apps/
     src/app/(auth)/     ingresar y registro
     src/app/(panel)/    inicio, documentos, probar, widget, equipo
     src/lib/api.ts      cliente de la API: sesión, refresh y streaming
+docs/                   decisiones de arquitectura (ADR) y postmortems
 docker-compose.yml      API + PostgreSQL con pgvector + Redis
 .github/workflows/      CI
 ```

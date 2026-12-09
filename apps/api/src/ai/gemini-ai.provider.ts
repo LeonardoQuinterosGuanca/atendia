@@ -1,4 +1,5 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { ApiError, GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { Logger } from '@nestjs/common';
 import { EMBEDDING_DIMENSIONS } from '../database/schema.js';
 import {
   AiProvider,
@@ -23,12 +24,15 @@ export class GeminiAiProvider extends AiProvider {
   // Generoso a propósito: el modelo igual responde NO_ENCONTRADO si no alcanza.
   readonly maxDistance = 0.8;
   private readonly client: GoogleGenAI;
+  private readonly logger = new Logger(GeminiAiProvider.name);
+  // Se apaga si el modelo rechaza el nivel de pensamiento configurado.
+  private useThinkingConfig = true;
 
   constructor(
     apiKey: string,
     private readonly model: string,
     private readonly embeddingModel: string,
-    private readonly thinkingLevel: keyof typeof ThinkingLevel = 'MINIMAL',
+    private readonly thinkingLevel: keyof typeof ThinkingLevel = 'LOW',
   ) {
     super();
     this.client = new GoogleGenAI({ apiKey });
@@ -63,17 +67,46 @@ export class GeminiAiProvider extends AiProvider {
       )
       .join('\n\n');
 
-    const stream = await this.client.models.generateContentStream({
-      model: this.model,
-      contents: `Fragmentos:\n${fragments}\n\nPregunta del cliente: ${question}`,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        temperature: 0.2,
-        thinkingConfig: { thinkingLevel: ThinkingLevel[this.thinkingLevel] },
-      },
-    });
+    const stream = await this.startStream(
+      `Fragmentos:\n${fragments}\n\nPregunta del cliente: ${question}`,
+    );
     for await (const chunk of stream) {
       if (chunk.text) yield chunk.text;
+    }
+  }
+
+  /**
+   * No todos los modelos aceptan todos los niveles de pensamiento
+   * (gemini-3.8-flash no acepta MINIMAL). Si el modelo rechaza el pedido por
+   * eso, se registra el error y se sigue con el nivel por defecto del modelo:
+   * mejor lento que sin responder.
+   */
+  private async startStream(contents: string) {
+    const request = (withThinking: boolean) =>
+      this.client.models.generateContentStream({
+        model: this.model,
+        contents,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          temperature: 0.2,
+          ...(withThinking && {
+            thinkingConfig: {
+              thinkingLevel: ThinkingLevel[this.thinkingLevel],
+            },
+          }),
+        },
+      });
+
+    if (!this.useThinkingConfig) return request(false);
+    try {
+      return await request(true);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 400) throw error;
+      this.logger.error(
+        `${this.model} rechazó GEMINI_THINKING_LEVEL=${this.thinkingLevel}; se sigue con el nivel por defecto del modelo. ${error.message}`,
+      );
+      this.useThinkingConfig = false;
+      return request(false);
     }
   }
 
