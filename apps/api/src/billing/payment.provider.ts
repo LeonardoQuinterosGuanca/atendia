@@ -1,5 +1,18 @@
 import type { SubscriptionStatus } from '../database/schema.js';
 
+/**
+ * El proveedor respondió con error. status es el código HTTP que devolvió
+ * (4xx: rechazó los datos; 5xx o sin respuesta: problema de su lado).
+ */
+export class PaymentProviderError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null,
+  ) {
+    super(message);
+  }
+}
+
 /** Una suscripción como la ve el proveedor de pagos. */
 export interface ProviderSubscription {
   id: string;

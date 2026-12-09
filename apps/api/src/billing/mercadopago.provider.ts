@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   normalizeStatus,
   PaymentProvider,
+  PaymentProviderError,
   type NewSubscription,
   type ProviderSubscription,
   type WebhookSignature,
@@ -16,8 +17,6 @@ interface PreapprovalResponse {
   init_point?: string | null;
   next_payment_date?: string | null;
 }
-
-export class MercadoPagoError extends Error {}
 
 /**
  * Suscripciones de Mercado Pago sin plan asociado (/preapproval): se crea en
@@ -85,19 +84,29 @@ export class MercadoPagoProvider extends PaymentProvider {
   }
 
   private async request<T>(method: string, path: string, body?: unknown) {
-    const res = await fetch(`${API}${path}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${this.accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(15_000),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${API}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${this.accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (error) {
+      // Sin respuesta: caído, sin red o más de 15 segundos.
+      throw new PaymentProviderError(
+        `Mercado Pago no respondió en ${method} ${path}: ${String(error)}`,
+        null,
+      );
+    }
     if (!res.ok) {
       const detail = (await res.text()).slice(0, 300);
-      throw new MercadoPagoError(
+      throw new PaymentProviderError(
         `Mercado Pago respondió ${res.status} en ${method} ${path}: ${detail}`,
+        res.status,
       );
     }
     return (await res.json()) as T;

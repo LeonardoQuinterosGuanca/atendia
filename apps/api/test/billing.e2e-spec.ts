@@ -182,6 +182,31 @@ describe('Plan Pro (e2e)', () => {
     expect(state.body.plan).toBe('pro');
   });
 
+  it('si Mercado Pago rechaza, el dueño ve un mensaje que se entiende', async () => {
+    const { accessToken } = await signUp(app, 'Librería Oeste');
+    const subscribe = () =>
+      http()
+        .post('/billing/subscribe')
+        .set(bearer(accessToken))
+        .send({ email: 'otra-cuenta@ejemplo.com' });
+
+    payments.failNext(400);
+    const rejected = await subscribe().expect(400);
+    expect(rejected.body.message).toContain(
+      'Revisá que el email sea el de tu cuenta',
+    );
+
+    payments.failNext(null); // sin respuesta (caído, timeout)
+    const down = await subscribe().expect(502);
+    expect(down.body.message).toContain(
+      'No pudimos comunicarnos con Mercado Pago',
+    );
+
+    // Nada quedó guardado: sigue en Gratis y sin suscripción.
+    const state = await http().get('/billing').set(bearer(accessToken));
+    expect(state.body).toMatchObject({ plan: 'free', subscription: null });
+  });
+
   it('solo el dueño contrata o cancela', async () => {
     const owner = await signUp(app, 'Ferretería Este');
     const email = uniqueEmail('empleado');

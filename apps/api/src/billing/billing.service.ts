@@ -1,4 +1,6 @@
 import {
+  BadGatewayException,
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -9,7 +11,7 @@ import type { Env } from '../config/env.js';
 import type { QuestionSource } from '../database/schema.js';
 import type { User } from '../users/user.js';
 import { BillingRepository, type Subscription } from './billing.repository.js';
-import { PaymentProvider } from './payment.provider.js';
+import { PaymentProvider, PaymentProviderError } from './payment.provider.js';
 import { PlanLimitError } from './plan-limit.error.js';
 
 export type Plan = 'free' | 'pro';
@@ -119,13 +121,17 @@ export class BillingService {
     if (current?.status === 'authorized') {
       throw new ConflictException('Ya tenés el plan Pro.');
     }
-    const created = await this.provider.createSubscription({
-      businessId: user.businessId,
-      payerEmail,
-      reason: 'Atendía Pro',
-      amount: this.config.get('PRO_PRICE_ARS'),
-      backUrl: this.backUrl(),
-    });
+    const created = await this.provider
+      .createSubscription({
+        businessId: user.businessId,
+        payerEmail,
+        reason: 'Atendía Pro',
+        amount: this.config.get('PRO_PRICE_ARS'),
+        backUrl: this.backUrl(),
+      })
+      .catch((error: unknown) => {
+        throw this.toHttpError(error);
+      });
     await this.repository.replace({
       businessId: user.businessId,
       provider: this.provider.name,
@@ -163,6 +169,24 @@ export class BillingService {
       await this.repository.update(businessId, { status: 'cancelled' });
     }
     return this.overview(businessId);
+  }
+
+  /**
+   * Lo que ve el dueño cuando el proveedor falla. Mercado Pago responde a
+   * casi todo con un 400 genérico ("User bad request"); en la práctica es
+   * casi siempre un email que no es el de una cuenta de Mercado Pago.
+   */
+  private toHttpError(error: unknown) {
+    if (!(error instanceof PaymentProviderError)) return error;
+    this.logger.warn(error.message);
+    if (error.status !== null && error.status >= 400 && error.status < 500) {
+      return new BadRequestException(
+        'Mercado Pago rechazó la suscripción. Revisá que el email sea el de tu cuenta de Mercado Pago.',
+      );
+    }
+    return new BadGatewayException(
+      'No pudimos comunicarnos con Mercado Pago. Probá de nuevo en un rato.',
+    );
   }
 
   private async refresh(subscription: Subscription) {

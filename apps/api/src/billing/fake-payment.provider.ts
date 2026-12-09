@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { SubscriptionStatus } from '../database/schema.js';
 import {
   PaymentProvider,
+  PaymentProviderError,
   type NewSubscription,
   type ProviderSubscription,
 } from './payment.provider.js';
@@ -19,7 +20,20 @@ export class FakePaymentProvider extends PaymentProvider {
     super();
   }
 
+  /** Para tests: el próximo createSubscription falla con ese código. */
+  failNext(status: number | null) {
+    this.nextFailure = status;
+  }
+  private nextFailure: number | null | undefined;
+
   createSubscription(input: NewSubscription) {
+    if (this.nextFailure !== undefined) {
+      const status = this.nextFailure;
+      this.nextFailure = undefined;
+      return Promise.reject(
+        new PaymentProviderError(`Falla simulada (${status})`, status),
+      );
+    }
     const id = `fake-${randomUUID()}`;
     const url = new URL(input.backUrl);
     url.searchParams.set('preapproval_id', id);
