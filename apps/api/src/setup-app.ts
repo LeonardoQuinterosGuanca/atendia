@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
+import { WsAdapter } from '@nestjs/platform-ws';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import type { NextFunction, Request, Response } from 'express';
@@ -9,7 +10,10 @@ import helmet from 'helmet';
 import type { Env } from './config/env.js';
 import { ReportingExceptionFilter } from './observability/error-reporting.js';
 
-const PUBLIC_ASK = /^\/public\/widget\/[a-f0-9]{32}\/ask$/;
+// Lo que el widget manda desde la web de cada negocio: preguntas y
+// conversaciones. Sin sesión (clave pública y token del visitante).
+const PUBLIC_POST =
+  /^\/public\/widget\/[a-f0-9]{32}\/(ask|conversations(\/[0-9a-f-]{36}\/(messages|handoff|ticket))?)$/;
 const isPublicWidget = (url = '') => url.startsWith('/public/widget/');
 
 /**
@@ -52,9 +56,11 @@ export function setupApp(app: NestExpressApplication) {
   app.enableCsrfProtection({
     trustedOrigins: origins,
     exclude: (req: { method: string; path: string }) =>
-      req.method === 'POST' && PUBLIC_ASK.test(req.path),
+      req.method === 'POST' && PUBLIC_POST.test(req.path),
   });
 
+  // WebSocket (/ws) sobre el mismo servidor HTTP: mismo puerto y dominio.
+  app.useWebSocketAdapter(new WsAdapter(app));
   // Los 5xx van a Sentry (si está configurado) antes de responder.
   app.useGlobalFilters(
     new ReportingExceptionFilter(app.get(HttpAdapterHost).httpAdapter),

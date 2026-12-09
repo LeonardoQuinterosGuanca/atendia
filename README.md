@@ -14,6 +14,7 @@ Hecho en cuatro etapas: API con autenticación y multi-tenant; documentos y RAG;
 | **Cola de trabajos con Redis (BullMQ)** | Subir un documento responde 202 al instante; el procesamiento corre en segundo plano, con 3 reintentos y espera exponencial. Errores que no se arreglan reintentando (un PDF escaneado sin texto) se marcan como fallidos con el motivo. Sin Redis, la misma interfaz procesa en el mismo proceso. |
 | **IA intercambiable y testeable** | Los servicios dependen de una clase abstracta `AiProvider`. En producción es Gemini; en tests, un modelo local determinista: los tests no usan red ni cuestan plata. El prompt trata el texto de los documentos como datos, no como instrucciones (defensa contra *prompt injection*). |
 | **Widget embebible** | `<script src=".../widget.js" data-key="..." defer>` y aparece el chat en cualquier web. JavaScript sin dependencias, dentro de un **Shadow DOM** (los estilos de la web no lo rompen). La respuesta llega en **streaming** (Server-Sent Events) y muestra de qué documento salió. La clave es pública y solo sirve para preguntar; CORS y CSRF se abren **solo** para esas rutas, con su propio límite por IP. |
+| **Atención humana en vivo (WebSocket)** | Si el asistente no sabe, el visitante aprieta "Hablar con una persona" y el panel la ve llegar al instante (con contador en el menú y en la pestaña). Alguien del equipo la toma, responde y el visitante lo ve sin recargar; mientras tanto el asistente no contesta. El WebSocket solo **empuja** eventos y se abre con un ticket de un solo uso; todas las acciones van por REST. Si dos personas la toman a la vez, una gana (transición condicional en la base). Al recargar la web, el visitante recupera la conversación. [Por qué así](docs/adr/0006-websocket-solo-para-empujar.md). |
 | **Streaming con citas** | El modelo cita con `[1]`, `[2]` mientras escribe. Un parser incremental saca esas marcas del texto (aunque lleguen partidas entre dos pedazos) y las convierte en fuentes al final. |
 | **Panel en Next.js 16** | Login y registro, documentos con arrastrar y soltar y estado en vivo, chat de prueba en streaming, configuración del widget con vista previa, equipo, y las preguntas que quedaron **sin respuesta** (lo que le falta cargar al negocio). React 19, Tailwind 4, SWR. |
 | **Backend con NestJS 12** | Módulos, inyección de dependencias, guards globales, pipes de validación, ESM. |
@@ -34,7 +35,7 @@ Hecho en cuatro etapas: API con autenticación y multi-tenant; documentos y RAG;
 
 ## Decisiones e incidentes
 
-- [Decisiones de arquitectura (ADR)](docs/adr/README.md): por qué pgvector y no una base vectorial aparte, por qué BullMQ con alternativa en proceso, el proveedor de IA intercambiable, el panel estático servido por la API y los refresh tokens rotativos. Cada una con lo que se descartó y lo que cuesta.
+- [Decisiones de arquitectura (ADR)](docs/adr/README.md): por qué pgvector y no una base vectorial aparte, por qué BullMQ con alternativa en proceso, el proveedor de IA intercambiable, el panel estático servido por la API y los refresh tokens rotativos y el WebSocket solo para empujar eventos. Cada una con lo que se descartó y lo que cuesta.
 - [Postmortem del 8/12/2026](docs/postmortems/2026-12-08-asistente-sin-respuestas.md): un arreglo de latencia dejó al asistente sin responder durante unas 4 horas. Causa, por qué el CI no lo atrapó y qué se cambió.
 
 ## Arquitectura
@@ -130,6 +131,18 @@ npm run lint
 | `POST` | `/widget/settings/rotate-key` | dueño | Clave nueva; la anterior deja de funcionar. |
 | `GET` | `/public/widget/:key` | público (CORS abierto) | Nombre, saludo y color, para dibujar el chat. |
 | `POST` | `/public/widget/:key/ask` | público (CORS abierto) | Pregunta de un visitante, en streaming. Límite propio por IP. |
+| `POST` | `/public/widget/:key/conversations` | público | Empieza una conversación. Devuelve `id` y un `token` del visitante (va en `X-Visitor-Token`). |
+| `GET` | `/public/widget/:key/conversations/:id` | visitante | Estado, quién atiende y los mensajes (para recuperarla al recargar). |
+| `POST` | `/public/widget/:key/conversations/:id/messages` | visitante | Si atiende el asistente, responde en streaming; si atiende una persona, 202. |
+| `POST` | `/public/widget/:key/conversations/:id/handoff` | visitante | Pide hablar con una persona. |
+| `POST` | `/public/widget/:key/conversations/:id/ticket` | visitante | Ticket para abrir el WebSocket. |
+| `POST` | `/realtime/ticket` | con sesión | Ticket de un solo uso (30 s) para abrir `/ws?ticket=...`. |
+| `GET` | `/conversations` | con sesión | Conversaciones abiertas, primero las que esperan a una persona. |
+| `GET` | `/conversations/:id` | con sesión | Una conversación con sus mensajes. |
+| `POST` | `/conversations/:id/take` | con sesión | La toma (409 si ya la tiene otra persona). |
+| `POST` | `/conversations/:id/messages` | con sesión | Responde (y la toma si nadie la tenía). |
+| `POST` | `/conversations/:id/release` | con sesión | Se la devuelve al asistente. |
+| `POST` | `/conversations/:id/close` | con sesión | La cierra. |
 | `GET` | `/health` | público | Estado de la API y de la base, y el commit que está corriendo. |
 
 ## Deploy

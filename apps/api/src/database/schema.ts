@@ -198,3 +198,77 @@ export const answerFailures = pgTable(
     ),
   ],
 );
+
+/**
+ * Quién atiende una conversación del widget:
+ * - bot: el asistente responde solo.
+ * - waiting: el visitante pidió hablar con una persona y nadie la tomó todavía.
+ * - human: una persona del equipo la tomó; el asistente no responde.
+ * - closed: terminó. Si el visitante vuelve a escribir, la atiende el asistente.
+ */
+export const CONVERSATION_STATUSES = [
+  'bot',
+  'waiting',
+  'human',
+  'closed',
+] as const;
+export type ConversationStatus = (typeof CONVERSATION_STATUSES)[number];
+
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    businessId: uuid('business_id')
+      .notNull()
+      .references(() => businesses.id, { onDelete: 'cascade' }),
+    // El visitante no tiene cuenta: guarda un token al azar en su navegador y
+    // con él retoma su conversación. Acá va el SHA-256, nunca el token.
+    visitorTokenHash: text('visitor_token_hash').notNull(),
+    status: text('status', { enum: CONVERSATION_STATUSES })
+      .notNull()
+      .default('bot'),
+    assignedUserId: uuid('assigned_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('conversations_business_updated_idx').on(
+      table.businessId,
+      table.updatedAt,
+    ),
+  ],
+);
+
+export const MESSAGE_ROLES = ['visitor', 'bot', 'agent', 'system'] as const;
+export type MessageRole = (typeof MESSAGE_ROLES)[number];
+
+export interface MessageSource {
+  documentName: string;
+  page: number | null;
+}
+
+export const conversationMessages = pgTable(
+  'conversation_messages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: MESSAGE_ROLES }).notNull(),
+    text: text('text').notNull(),
+    // La persona del equipo que escribió (role = agent).
+    authorId: uuid('author_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    sources: jsonb('sources').$type<MessageSource[]>(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('conversation_messages_conversation_created_idx').on(
+      table.conversationId,
+      table.createdAt,
+    ),
+  ],
+);

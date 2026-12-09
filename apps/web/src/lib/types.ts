@@ -96,3 +96,38 @@ export interface StatsReport {
 }
 
 export type FailureReason = "quota" | "error";
+
+export type ConversationStatus = "bot" | "waiting" | "human" | "closed";
+export type MessageRole = "visitor" | "bot" | "agent" | "system";
+
+export interface ConversationSummary {
+  id: string;
+  status: ConversationStatus;
+  assignedTo: { id: string; name: string } | null;
+  createdAt: string;
+  updatedAt: string;
+  lastMessage: { role: MessageRole; text: string } | null;
+}
+
+export interface ConversationMessage {
+  id: string;
+  role: MessageRole;
+  text: string;
+  authorName: string | null;
+  sources: { documentName: string; page: number | null }[] | null;
+  createdAt: string;
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  messages: ConversationMessage[];
+}
+
+/** Lo que llega por el WebSocket del panel. */
+export type RealtimeEvent =
+  | { type: "ready" }
+  | { type: "conversation"; conversation: ConversationSummary }
+  | {
+      type: "message";
+      conversationId: string;
+      message: ConversationMessage;
+    };

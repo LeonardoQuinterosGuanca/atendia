@@ -11,12 +11,14 @@ import {
 } from "react";
 import useSWR, { SWRConfig } from "swr";
 import { fetcher, session, SESSION_EXPIRED } from "@/lib/api";
+import { CONVERSATIONS_KEY, RealtimeProvider } from "@/lib/realtime";
 import { SessionContext, type SessionValue } from "@/lib/session-context";
-import type { Business, User } from "@/lib/types";
+import type { Business, ConversationSummary, User } from "@/lib/types";
 import { Logo, Skeleton } from "./ui";
 
 const NAV = [
   { href: "/", label: "Inicio", icon: "◎" },
+  { href: "/conversaciones", label: "Conversaciones", icon: "◉" },
   { href: "/estadisticas", label: "Estadísticas", icon: "▥" },
   { href: "/documentos", label: "Documentos", icon: "▤" },
   { href: "/probar", label: "Probar asistente", icon: "✦" },
@@ -76,29 +78,31 @@ export function PanelShell({ children }: { children: ReactNode }) {
       }}
     >
       <SessionContext value={value}>
-        <div className="flex min-h-screen flex-col md:flex-row">
-          <Sidebar session={value} onLogout={logout} />
-          <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-10">
-            <div className="mx-auto max-w-6xl">
-              {error && !data ? (
-                <p className="rounded-xl bg-red/10 px-4 py-3 text-sm text-red">
-                  No se pudo conectar con la API. ¿Está corriendo?{" "}
-                  <button
-                    className="underline"
-                    onClick={() => location.reload()}
-                  >
-                    Reintentar
-                  </button>
-                </p>
-              ) : (
-                // key: la animación de entrada se repite al cambiar de página.
-                <div key={pathname} className="page-enter">
-                  {children}
-                </div>
-              )}
-            </div>
-          </main>
-        </div>
+        <RealtimeProvider enabled={Boolean(data)}>
+          <div className="flex min-h-screen flex-col md:flex-row">
+            <Sidebar session={value} onLogout={logout} />
+            <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-10">
+              <div className="mx-auto max-w-6xl">
+                {error && !data ? (
+                  <p className="rounded-xl bg-red/10 px-4 py-3 text-sm text-red">
+                    No se pudo conectar con la API. ¿Está corriendo?{" "}
+                    <button
+                      className="underline"
+                      onClick={() => location.reload()}
+                    >
+                      Reintentar
+                    </button>
+                  </p>
+                ) : (
+                  // key: la animación de entrada se repite al cambiar de página.
+                  <div key={pathname} className="page-enter">
+                    {children}
+                  </div>
+                )}
+              </div>
+            </main>
+          </div>
+        </RealtimeProvider>
       </SessionContext>
     </SWRConfig>
   );
@@ -114,6 +118,17 @@ function Sidebar({
   onLogout: () => void;
 }) {
   const pathname = usePathname();
+  // Cuántas conversaciones esperan a una persona: se ve en el menú y en el
+  // título de la pestaña, para enterarse aunque esté en otra pantalla.
+  const { data: conversations } = useSWR<ConversationSummary[]>(
+    session ? CONVERSATIONS_KEY : null,
+  );
+  const waiting =
+    conversations?.filter((c) => c.status === "waiting").length ?? 0;
+  useEffect(() => {
+    const base = document.title.replace(/^\(\d+\) /, "");
+    document.title = waiting ? `(${waiting}) ${base}` : base;
+  }, [waiting]);
   return (
     <aside className="sticky top-0 z-10 flex shrink-0 flex-col gap-4 border-b border-line bg-bg/80 px-4 py-4 backdrop-blur md:h-screen md:w-64 md:border-r md:border-b-0 md:px-5 md:py-7">
       <div className="flex items-center justify-between md:block">
@@ -168,6 +183,14 @@ function Sidebar({
                 {item.icon}
               </span>
               {item.label}
+              {item.href === "/conversaciones" && waiting > 0 && (
+                <span
+                  className="ml-auto rounded-full bg-amber px-1.5 text-xs font-semibold text-bg"
+                  aria-label={`${waiting} esperando`}
+                >
+                  {waiting}
+                </span>
+              )}
             </Link>
           );
         })}
