@@ -4,13 +4,19 @@ import { BillingService } from '../billing/billing.service.js';
 import type { QuestionSource } from '../database/schema.js';
 import { CitationStream } from './citation-stream.js';
 import { DocumentsRepository } from './documents.repository.js';
+import { guessLanguage, type Language } from './language.js';
 import { QuestionsRepository } from './questions.repository.js';
 
 // Cuántos fragmentos se le pasan al modelo como contexto.
 const TOP_K = 5;
 
-export const NOT_FOUND_ANSWER =
-  'No encontré esa información en los documentos del negocio. Te recomiendo consultarlo directamente.';
+/** Cuando no hay respuesta en los documentos, en el idioma de la pregunta. */
+export const NOT_FOUND_ANSWERS: Record<Language, string> = {
+  es: 'No encontré esa información en los documentos del negocio. Te recomiendo consultarlo directamente.',
+  en: "I couldn't find that information in the business's documents. Please check with them directly.",
+  pt: 'Não encontrei essa informação nos documentos do negócio. Recomendo consultar diretamente.',
+};
+export const NOT_FOUND_ANSWER = NOT_FOUND_ANSWERS.es;
 
 export interface Source {
   documentId: string;
@@ -106,7 +112,7 @@ export class AnswerService {
     const relevant = results.filter((r) => r.distance <= this.ai.maxDistance);
 
     // Sin nada relevante ni se llama al modelo: ahorra plata y no inventa.
-    if (relevant.length === 0) return yield* notFound();
+    if (relevant.length === 0) return yield* notFound(question);
 
     // 3. El modelo responde con esos fragmentos y dice cuáles usó.
     const context = relevant.map((r, i) => ({ ...r, ref: i + 1 }));
@@ -117,7 +123,7 @@ export class AnswerService {
     }
     const rest = parsed.end();
     if (rest) yield { type: 'delta', text: rest };
-    if (!parsed.found) return yield* notFound();
+    if (!parsed.found) return yield* notFound(question);
 
     const cited = [...parsed.citations]
       .map((ref) => context.find((chunk) => chunk.ref === ref))
@@ -137,9 +143,12 @@ export class AnswerService {
   }
 }
 
-async function* notFound(): AsyncGenerator<AnswerEvent, Answer> {
-  yield { type: 'delta', text: NOT_FOUND_ANSWER };
-  return { found: false, answer: NOT_FOUND_ANSWER, sources: [] };
+async function* notFound(
+  question: string,
+): AsyncGenerator<AnswerEvent, Answer> {
+  const answer = NOT_FOUND_ANSWERS[guessLanguage(question)];
+  yield { type: 'delta', text: answer };
+  return { found: false, answer, sources: [] };
 }
 
 function excerpt(text: string, max = 240) {
