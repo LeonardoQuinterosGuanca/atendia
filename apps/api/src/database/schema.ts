@@ -39,6 +39,8 @@ export const businesses = pgTable('businesses', {
     .notNull()
     .default('¡Hola! ¿En qué te puedo ayudar?'),
   widgetColor: text('widget_color').notNull().default('#8b5cf6'),
+  // Por dónde consultar lo que el asistente no sabe (un WhatsApp, un email).
+  contact: text('contact'),
   createdAt: at('created_at').notNull().defaultNow(),
 });
 

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, cosineDistance, desc, eq, sql } from 'drizzle-orm';
 import type { Database } from '../database/database.js';
-import { chunks, documents } from '../database/schema.js';
+import { businesses, chunks, documents } from '../database/schema.js';
 
 // Lo que se devuelve de un documento: todo menos el archivo.
 const summary = {
@@ -33,6 +33,15 @@ export interface SearchResult {
 
 @Injectable()
 export class DocumentsRepository {
+  /** Por dónde consultar lo que no está en los documentos, si el negocio lo cargó. */
+  async businessContact(businessId: string): Promise<string | null> {
+    const [row] = await this.db
+      .select({ contact: businesses.contact })
+      .from(businesses)
+      .where(eq(businesses.id, businessId));
+    return row?.contact ?? null;
+  }
+
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
   async create(input: {

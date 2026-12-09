@@ -69,6 +69,7 @@ export interface WidgetSettings {
   key: string;
   greeting: string;
   color: string;
+  contact: string | null;
 }
 
 export type QuestionSource = "widget" | "panel" | "api";

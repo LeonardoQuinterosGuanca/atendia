@@ -51,7 +51,7 @@ export class CitationStream {
 
   private drain(final: boolean): string {
     let text = this.pending.replace(
-      /\s*\[(\d+(?:\s*,\s*\d+)*)\]/g,
+      /(?:\s*,)?\s*\[(\d+(?:\s*,\s*\d+)*)\]/g,
       (_, refs: string) => {
         for (const ref of refs.split(',')) this.citations.add(Number(ref));
         return '';
@@ -59,8 +59,9 @@ export class CitationStream {
     );
     this.pending = '';
     // Un "[" sin cerrar al final puede ser una cita a medias, y los espacios
-    // finales pueden ir antes de una cita: se guardan hasta el próximo pedazo.
-    const open = final ? -1 : text.search(/\s*(\[[\d,\s]*)?$/);
+    // o una coma finales pueden ir antes de una cita ("[1], [2]"): se guardan
+    // hasta el próximo pedazo.
+    const open = final ? -1 : text.search(/(\s*,)?\s*(\[[\d,\s]*)?$/);
     if (open !== -1 && open < text.length) {
       this.pending = text.slice(open);
       text = text.slice(0, open);

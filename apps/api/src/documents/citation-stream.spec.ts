@@ -19,6 +19,12 @@ describe('CitationStream', () => {
     expect(stream.text).toBe(out);
   });
 
+  it('citas separadas por coma no dejan la coma suelta', () => {
+    expect(run(['Sale $180.000 [1], [2].']).out).toBe('Sale $180.000.');
+    expect(run(['Sale $180.000 [1]', ',', ' [2].']).out).toBe('Sale $180.000.');
+    expect(run(['Cachi [1], Cafayate [2].']).out).toBe('Cachi, Cafayate.');
+  });
+
   it('arma una cita que llega partida en varios pedazos', () => {
     const { stream, out } = run(['Sale $12.000 ', '[', '1', '].']);
     expect(out).toBe('Sale $12.000.');

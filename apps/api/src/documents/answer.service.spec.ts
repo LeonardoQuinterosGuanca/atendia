@@ -23,7 +23,10 @@ function setup(results: SearchResult[], chunks: string[]) {
       for (const chunk of chunks) yield await Promise.resolve(chunk);
     }),
   };
-  const documents = { search: vi.fn().mockResolvedValue(results) };
+  const documents = {
+    search: vi.fn().mockResolvedValue(results),
+    businessContact: vi.fn().mockResolvedValue(null),
+  };
   const questions = {
     record: vi.fn().mockResolvedValue(undefined),
     recordFailure: vi.fn().mockResolvedValue(undefined),
@@ -108,6 +111,37 @@ describe('AnswerService', () => {
     const answer = await service.ask('negocio-1', '¿Precio?', 'api');
     expect(answer.found).toBe(false);
     expect(answer.answer).toBe(NOT_FOUND_ANSWER);
+  });
+
+  it('si el negocio cargó un contacto, el "no sé" lo ofrece en el idioma de la pregunta', async () => {
+    const { service, documents } = setup([], []);
+    documents.businessContact.mockResolvedValue('WhatsApp +54 9 387 600-0000');
+    const es = await service.ask('negocio-1', '¿Pasan por el hotel?', 'api');
+    expect(es.answer).toBe(
+      'No encontré esa información en los documentos del negocio. Podés consultarlo por acá: WhatsApp +54 9 387 600-0000.',
+    );
+    const en = await service.ask(
+      'negocio-1',
+      'Do you pick us up at the hotel?',
+      'api',
+    );
+    expect(en.answer).toMatch(
+      /You can ask them here: WhatsApp \+54 9 387 600-0000\.$/,
+    );
+  });
+
+  it('dos fragmentos de la misma página son una sola fuente', async () => {
+    const same = (content: string, distance: number): SearchResult => ({
+      ...result(content, distance),
+      documentId: 'doc-1',
+    });
+    const { service } = setup(
+      [same('a', 0.1), same('b', 0.2)],
+      ['Sale $5 [1], [2].'],
+    );
+    const answer = await service.ask('negocio-1', '¿Precio?', 'api');
+    expect(answer.answer).toBe('Sale $5.');
+    expect(answer.sources).toHaveLength(1);
   });
 
   it('si el modelo falla, anota la falla con su motivo y sigue con el error', async () => {

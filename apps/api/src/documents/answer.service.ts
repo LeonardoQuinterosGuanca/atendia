@@ -18,6 +18,16 @@ export const NOT_FOUND_ANSWERS: Record<Language, string> = {
 };
 export const NOT_FOUND_ANSWER = NOT_FOUND_ANSWERS.es;
 
+/** Si el negocio cargó un contacto, el "no encontré" lo ofrece. */
+const ASK_CONTACT: Record<Language, (contact: string) => string> = {
+  es: (contact) =>
+    `No encontré esa información en los documentos del negocio. Podés consultarlo por acá: ${contact}.`,
+  en: (contact) =>
+    `I couldn't find that information in the business's documents. You can ask them here: ${contact}.`,
+  pt: (contact) =>
+    `Não encontrei essa informação nos documentos do negócio. Você pode consultar por aqui: ${contact}.`,
+};
+
 export interface Source {
   documentId: string;
   documentName: string;
@@ -112,7 +122,8 @@ export class AnswerService {
     const relevant = results.filter((r) => r.distance <= this.ai.maxDistance);
 
     // Sin nada relevante ni se llama al modelo: ahorra plata y no inventa.
-    if (relevant.length === 0) return yield* notFound(question);
+    if (relevant.length === 0)
+      return yield* this.notFound(businessId, question);
 
     // 3. El modelo responde con esos fragmentos y dice cuáles usó.
     const context = relevant.map((r, i) => ({ ...r, ref: i + 1 }));
@@ -123,11 +134,20 @@ export class AnswerService {
     }
     const rest = parsed.end();
     if (rest) yield { type: 'delta', text: rest };
-    if (!parsed.found) return yield* notFound(question);
+    if (!parsed.found) return yield* this.notFound(businessId, question);
 
+    // Dos fragmentos de la misma página se muestran como una sola fuente.
     const cited = [...parsed.citations]
       .map((ref) => context.find((chunk) => chunk.ref === ref))
-      .filter((chunk) => chunk !== undefined);
+      .filter((chunk) => chunk !== undefined)
+      .filter(
+        (chunk, i, all) =>
+          all.findIndex(
+            (other) =>
+              other.documentId === chunk.documentId &&
+              other.page === chunk.page,
+          ) === i,
+      );
 
     return {
       found: true,
@@ -141,14 +161,19 @@ export class AnswerService {
       })),
     };
   }
-}
 
-async function* notFound(
-  question: string,
-): AsyncGenerator<AnswerEvent, Answer> {
-  const answer = NOT_FOUND_ANSWERS[guessLanguage(question)];
-  yield { type: 'delta', text: answer };
-  return { found: false, answer, sources: [] };
+  private async *notFound(
+    businessId: string,
+    question: string,
+  ): AsyncGenerator<AnswerEvent, Answer> {
+    const language = guessLanguage(question);
+    const contact = await this.documents.businessContact(businessId);
+    const answer = contact
+      ? ASK_CONTACT[language](contact.replace(/[.\s]+$/, ''))
+      : NOT_FOUND_ANSWERS[language];
+    yield { type: 'delta', text: answer };
+    return { found: false, answer, sources: [] };
+  }
 }
 
 function excerpt(text: string, max = 240) {

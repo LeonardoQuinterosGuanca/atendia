@@ -43,6 +43,13 @@
       "when": 1796791749836,
       "tag": "0005_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796795867093,
+      "tag": "0006_business_contact",
+      "breakpoints": true
     }
   ]
 }

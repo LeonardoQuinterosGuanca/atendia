@@ -10,7 +10,7 @@ import type { WidgetSettings } from '@/lib/types';
 export default function WidgetPage() {
   const isOwner = useSession()?.isOwner ?? false;
   const { data: settings, mutate } = useSWR<WidgetSettings>('/widget/settings');
-  const [draft, setDraft] = useState<{ greeting?: string; color?: string }>({});
+  const [draft, setDraft] = useState<{ greeting?: string; color?: string; contact?: string }>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
@@ -19,6 +19,7 @@ export default function WidgetPage() {
 
   const greeting = draft.greeting ?? settings.greeting;
   const color = draft.color ?? settings.color;
+  const contact = draft.contact ?? settings.contact ?? '';
   const snippet = `<script src="${publicApiUrl()}/widget.js" data-key="${settings.key}" defer></script>`;
 
   async function save(event: FormEvent) {
@@ -26,7 +27,7 @@ export default function WidgetPage() {
     setSaving(true);
     setError(undefined);
     try {
-      await mutate(api<WidgetSettings>('/widget/settings', { method: 'PATCH', body: JSON.stringify({ greeting, color }) }), {
+      await mutate(api<WidgetSettings>('/widget/settings', { method: 'PATCH', body: JSON.stringify({ greeting, color, contact }) }), {
         revalidate: false,
       });
       setDraft({});
@@ -97,6 +98,18 @@ export default function WidgetPage() {
                 disabled={!isOwner}
               />
             </Field>
+            <Field label="Contacto para lo que el asistente no sabe">
+              <Input
+                value={contact}
+                onChange={(e) => setDraft((d) => ({ ...d, contact: e.target.value }))}
+                maxLength={120}
+                placeholder="WhatsApp +54 9 387 000-0000"
+                disabled={!isOwner}
+              />
+              <span className="mt-1 block text-xs text-muted">
+                Cuando no encuentra la respuesta en tus documentos, el asistente lo ofrece. Vacío: solo dice que no sabe.
+              </span>
+            </Field>
             <Field label="Color">
               <div className="flex items-center gap-3">
                 <input
@@ -112,7 +125,7 @@ export default function WidgetPage() {
             </Field>
             <ErrorText>{error}</ErrorText>
             {isOwner ? (
-              <Button type="submit" loading={saving} disabled={!draft.greeting && !draft.color}>
+              <Button type="submit" loading={saving} disabled={draft.greeting === undefined && draft.color === undefined && draft.contact === undefined}>
                 Guardar
               </Button>
             ) : (

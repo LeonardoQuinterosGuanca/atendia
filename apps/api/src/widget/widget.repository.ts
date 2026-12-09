@@ -11,6 +11,7 @@ const settings = {
   key: businesses.widgetKey,
   greeting: businesses.widgetGreeting,
   color: businesses.widgetColor,
+  contact: businesses.contact,
 };
 
 @Injectable()
@@ -35,11 +36,17 @@ export class WidgetRepository {
 
   async update(
     businessId: string,
-    input: { greeting?: string; color?: string },
+    input: { greeting?: string; color?: string; contact?: string },
   ) {
     const [row] = await this.db
       .update(businesses)
-      .set({ widgetGreeting: input.greeting, widgetColor: input.color })
+      .set({
+        widgetGreeting: input.greeting,
+        widgetColor: input.color,
+        // Vacío borra el contacto.
+        contact:
+          input.contact === undefined ? undefined : input.contact || null,
+      })
       .where(eq(businesses.id, businessId))
       .returning(settings);
     return row;
