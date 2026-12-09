@@ -20,6 +20,8 @@ Para que la primera palabra del asistente llegara antes, se configuró Gemini co
 | 9/12 ~00:30 | Al medir de nuevo, las cinco preguntas de prueba (las mismas que antes sí se respondían) vuelven sin respuesta. Mirando el stream crudo aparece `event: error`. |
 | ~00:35 | Se encuentra la causa: según la documentación de Gemini, `gemini-3.8-flash` no acepta `MINIMAL`. |
 | ~00:40 | Arreglo: `LOW` por defecto y una red de seguridad en el proveedor (abajo). Tests nuevos, todo en verde. |
+| 00:44 | Deploy de `130e907`. El asistente vuelve a responder citando el PDF. CI en verde. |
+| 00:45–00:50 | Nueva medición: las respuestas que salen tardan 27–51 s, y **algunas preguntas fallan en menos de 1 s**, también después de una pausa de 70 s. Es otra falla, intermitente, todavía sin causa confirmada (ver abajo). |
 
 ## Causa
 
@@ -35,6 +37,28 @@ Para que la primera palabra del asistente llegara antes, se configuró Gemini co
 ## Un dato que el incidente dejó en duda
 
 Al medir el 9/12, despertar el servicio del plan gratis de Render tardó **37,9 s**. La medición original de "38 s hasta la primera palabra" no separó el arranque en frío del tiempo de Gemini, así que **es posible que buena parte de esa demora fuera el servicio dormido y no el modelo**. El arreglo de latencia se hizo sin esa separación. A partir de ahora toda medición despierta primero el servicio con `/health` y mide aparte.
+
+**Actualización (9/12, después del arreglo):** con el servicio ya despierto (`/health` en 1,2 s), la primera palabra tardó **27 s y 51 s**, y otras dos respuestas seguidas tardaron 69 s entre las dos. O sea que el arranque en frío existe, pero **no explica la demora**: Gemini sí tarda decenas de segundos. La duda queda resuelta en contra de la hipótesis.
+
+## Segunda falla: cuota diaria agotada
+
+Después del arreglo, cerca de la mitad de las preguntas de prueba terminaron en `event: error` en menos de un segundo, sin que el modelo llegara a escribir nada. El log de Render lo confirmó:
+
+```
+ApiError 429 RESOURCE_EXHAUSTED: Generate content requests per day limit exceeded on Free Tier.
+quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier, model: gemini-3.8-flash, quotaValue: 20
+Please retry in 4h9m44s
+```
+
+**El plan gratis de `gemini-3.8-flash` permite 20 respuestas por día y por proyecto.** Las pruebas del 8/12, los reintentos del incidente y las mediciones de esta noche se la comieron. Con un solo negocio real, 20 preguntas por día no alcanzan ni para empezar: el modelo elegido no servía para el producto, más allá del incidente.
+
+Agravante: el visitante veía el mismo "No se pudo generar la respuesta" que ante un error de código, y el log mostraba un JSON de 40 líneas. Desde afuera, una cuota agotada y un bug eran indistinguibles.
+
+### Qué se cambió por esta falla
+
+- **Modelo por defecto `gemini-3.5-flash-lite`** (estable según la documentación de Gemini, el más rápido de la línea 3.5 y con razonamiento mínimo por defecto). La cuota es por modelo: cambiar de modelo no comparte el límite agotado de `gemini-3.8-flash`. Los números exactos del plan gratis no están en la documentación; se ven en AI Studio.
+- **`GEMINI_THINKING_LEVEL` sin valor por defecto:** si no se define, no se manda y se usa el nivel por defecto del modelo, que es el que el modelo seguro acepta.
+- **El 429 es un error propio (`AiQuotaError`):** el visitante ve "El asistente recibió muchas consultas y está en pausa. Probá de nuevo en un rato." y el log registra una advertencia de una línea en vez del JSON entero.
 
 ## Qué se cambió
 
@@ -65,5 +89,7 @@ Al medir el 9/12, despertar el servicio del plan gratis de Render tardó **37,9 
 | Tests del proveedor con el cliente reemplazado | Cubrir el código que habla con Gemini | Hecho |
 | Prueba automática después de cada deploy: una pregunta real al widget, falla si llega `event: error` | Detectar en minutos, no en horas | Pendiente |
 | Registrar las preguntas que fallan (o mandarlas a Sentry) y mostrarlas en el panel | Que una caída se vea en el tablero | Pendiente |
-| Medir latencia separando el arranque en frío del modelo, y repetir la medición con el arreglo en producción | Saber cuánto tarda de verdad Gemini | Pendiente (después del deploy) |
+| Medir latencia separando el arranque en frío del modelo | Saber cuánto tarda de verdad Gemini | Hecho: 27–51 s con el servicio despierto |
+| Pasar a `gemini-3.5-flash-lite` y separar la cuota agotada de los errores | Cerrar la segunda falla y bajar la latencia | Hecho; falta medir en producción |
+| Revisar en AI Studio la cuota real del modelo nuevo y decidir si hace falta el plan pago | Que la cuota alcance para un negocio real | Pendiente |
 | Antes de cambiar un parámetro de un servicio externo, revisar la documentación del **modelo concreto** que está configurado | Evitar la misma clase de error | Práctica |

@@ -1,8 +1,12 @@
 import type { Request, Response } from 'express';
 import { Logger } from '@nestjs/common';
+import { AiQuotaError } from '../ai/ai.provider.js';
 import type { AnswerEvent } from './answer.service.js';
 
 const logger = new Logger('SSE');
+
+export const BUSY_MESSAGE =
+  'El asistente recibió muchas consultas y está en pausa. Probá de nuevo en un rato.';
 
 /**
  * Manda la respuesta como Server-Sent Events: cada pedazo de texto llega al
@@ -50,8 +54,13 @@ export async function sendEvents(
       }
     }
   } catch (error) {
-    logger.error(error);
-    send('error', { message: 'No se pudo generar la respuesta.' });
+    if (error instanceof AiQuotaError) {
+      logger.warn(error.message.slice(0, 300));
+      send('error', { message: BUSY_MESSAGE });
+    } else {
+      logger.error(error);
+      send('error', { message: 'No se pudo generar la respuesta.' });
+    }
   } finally {
     res.end();
   }

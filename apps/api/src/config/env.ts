@@ -38,15 +38,18 @@ export const envSchema = z
     // Sin GEMINI_API_KEY la API usa un modelo local de prueba (sin IA real):
     // sirve para los tests y para correrla sin cuenta de Google.
     GEMINI_API_KEY: z.string().min(1).optional(),
-    GEMINI_MODEL: z.string().default('gemini-3.8-flash'),
+    // Flash-Lite: el más rápido de la línea 3.5. La cuota del plan gratis es
+    // por modelo (gemini-3.8-flash tiene 20 pedidos por día); la de cada modelo
+    // se ve en AI Studio. Ver el postmortem del 8/12.
+    GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
     GEMINI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
-    // Cuánto "piensa" el modelo antes de responder. Para respuestas cortas
-    // con los fragmentos ya dados alcanza poco. No todos los modelos aceptan
-    // todos los niveles: gemini-3.8-flash no acepta MINIMAL (ver
+    // Cuánto "piensa" el modelo antes de responder. Sin definir, el del modelo
+    // (Flash-Lite: el mínimo). No todos los modelos aceptan todos los niveles:
+    // gemini-3.8-flash no acepta MINIMAL (ver
     // docs/postmortems/2026-12-08-asistente-sin-respuestas.md).
     GEMINI_THINKING_LEVEL: z
       .enum(['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'])
-      .default('LOW'),
+      .optional(),
     // Con REDIS_URL los documentos se procesan en una cola de BullMQ (con
     // reintentos y en segundo plano); sin ella, en el mismo proceso.
     REDIS_URL: z.url().optional(),

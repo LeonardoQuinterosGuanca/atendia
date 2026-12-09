@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { EMBEDDING_DIMENSIONS } from '../database/schema.js';
 import {
   AiProvider,
+  AiQuotaError,
   normalize,
   NOT_FOUND_MARKER,
   type ContextChunk,
@@ -25,17 +26,19 @@ export class GeminiAiProvider extends AiProvider {
   readonly maxDistance = 0.8;
   private readonly client: GoogleGenAI;
   private readonly logger = new Logger(GeminiAiProvider.name);
-  // Se apaga si el modelo rechaza el nivel de pensamiento configurado.
-  private useThinkingConfig = true;
+  // Sin nivel configurado se usa el del modelo. Se apaga si el modelo
+  // rechaza el nivel configurado.
+  private useThinkingConfig: boolean;
 
   constructor(
     apiKey: string,
     private readonly model: string,
     private readonly embeddingModel: string,
-    private readonly thinkingLevel: keyof typeof ThinkingLevel = 'LOW',
+    private readonly thinkingLevel?: keyof typeof ThinkingLevel,
   ) {
     super();
     this.client = new GoogleGenAI({ apiKey });
+    this.useThinkingConfig = thinkingLevel !== undefined;
   }
 
   async embedDocuments(texts: string[]) {
@@ -67,8 +70,10 @@ export class GeminiAiProvider extends AiProvider {
       )
       .join('\n\n');
 
-    const stream = await this.startStream(
-      `Fragmentos:\n${fragments}\n\nPregunta del cliente: ${question}`,
+    const stream = await withQuota(
+      this.startStream(
+        `Fragmentos:\n${fragments}\n\nPregunta del cliente: ${question}`,
+      ),
     );
     for await (const chunk of stream) {
       if (chunk.text) yield chunk.text;
@@ -91,7 +96,7 @@ export class GeminiAiProvider extends AiProvider {
           temperature: 0.2,
           ...(withThinking && {
             thinkingConfig: {
-              thinkingLevel: ThinkingLevel[this.thinkingLevel],
+              thinkingLevel: ThinkingLevel[this.thinkingLevel!],
             },
           }),
         },
@@ -111,17 +116,31 @@ export class GeminiAiProvider extends AiProvider {
   }
 
   private async embed(texts: string[], taskType: string) {
-    const response = await this.client.models.embedContent({
-      model: this.embeddingModel,
-      contents: texts,
-      // Se recorta a 768 dimensiones (alcanza y ocupa 4 veces menos); al
-      // recortar hay que volver a normalizar.
-      config: { taskType, outputDimensionality: EMBEDDING_DIMENSIONS },
-    });
+    const response = await withQuota(
+      this.client.models.embedContent({
+        model: this.embeddingModel,
+        contents: texts,
+        // Se recorta a 768 dimensiones (alcanza y ocupa 4 veces menos); al
+        // recortar hay que volver a normalizar.
+        config: { taskType, outputDimensionality: EMBEDDING_DIMENSIONS },
+      }),
+    );
     const embeddings = response.embeddings ?? [];
     if (embeddings.length !== texts.length) {
       throw new Error('Gemini devolvió una cantidad distinta de embeddings');
     }
     return embeddings.map((embedding) => normalize(embedding.values ?? []));
+  }
+}
+
+/** Convierte el 429 de Gemini (cuota agotada) en un error propio de la app. */
+async function withQuota<T>(request: Promise<T>): Promise<T> {
+  try {
+    return await request;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 429) {
+      throw new AiQuotaError(`Gemini: cuota agotada (429). ${error.message}`);
+    }
+    throw error;
   }
 }

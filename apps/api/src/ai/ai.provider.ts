@@ -14,6 +14,17 @@ export interface ContextChunk {
 export const NOT_FOUND_MARKER = 'NO_ENCONTRADO';
 
 /**
+ * El proveedor rechazó el pedido por límite de uso (429): no es un error de la
+ * app, así que al visitante se le dice que pruebe más tarde.
+ */
+export class AiQuotaError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AiQuotaError';
+  }
+}
+
+/**
  * Lo que la app necesita de un modelo de IA. Hay dos implementaciones:
  * Gemini, y una local de prueba para tests y para correr sin clave.
  */

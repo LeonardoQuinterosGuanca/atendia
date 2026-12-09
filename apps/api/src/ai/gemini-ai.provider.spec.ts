@@ -1,17 +1,21 @@
 import { ApiError } from '@google/genai';
 import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AiQuotaError } from './ai.provider.js';
 import { GeminiAiProvider } from './gemini-ai.provider.js';
 
 type StreamRequest = { config?: { thinkingConfig?: unknown } };
 
 /** Un proveedor con el cliente de Gemini reemplazado: no usa la red. */
-function providerWith(generate: (request: StreamRequest) => Promise<unknown>) {
+function providerWith(
+  generate: (request: StreamRequest) => Promise<unknown>,
+  thinkingLevel: 'MINIMAL' | null = 'MINIMAL',
+) {
   const provider = new GeminiAiProvider(
     'clave',
     'gemini-x',
     'embedding-x',
-    'MINIMAL',
+    thinkingLevel ?? undefined,
   );
   const spy = vi.fn(generate);
   (
@@ -79,5 +83,27 @@ describe('GeminiAiProvider', () => {
       collect(provider.streamAnswer('¿Cuánto sale?', context)),
     ).rejects.toThrow('Unavailable');
     expect(spy).toHaveBeenCalledOnce();
+  });
+
+  it('sin nivel configurado usa el del modelo (no manda thinkingConfig)', async () => {
+    const { provider, spy } = providerWith(
+      () => Promise.resolve(chunks('Sale $8.000 [1].')),
+      null,
+    );
+
+    await collect(provider.streamAnswer('¿Cuánto sale?', context));
+    expect(spy.mock.calls[0][0].config?.thinkingConfig).toBeUndefined();
+  });
+
+  it('la cuota agotada (429) se convierte en AiQuotaError', async () => {
+    const { provider } = providerWith(() =>
+      Promise.reject(
+        new ApiError({ status: 429, message: 'RESOURCE_EXHAUSTED' }),
+      ),
+    );
+
+    await expect(
+      collect(provider.streamAnswer('¿Cuánto sale?', context)),
+    ).rejects.toBeInstanceOf(AiQuotaError);
   });
 });
